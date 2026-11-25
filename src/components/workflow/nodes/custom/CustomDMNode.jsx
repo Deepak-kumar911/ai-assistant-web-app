@@ -1,10 +1,31 @@
-import { Send, FileText, AlignLeft } from "lucide-react";
+import { useRef } from "react";
+import { Send, FileText, AlignLeft, AtSign, Tag } from "lucide-react";
 import { useNodeForm } from "../../hooks/useNodeForm";
 import NodeBase from "../NodeBase";
 
 export default function DmNode({ id, data, selected }) {
   const { updateField } = useNodeForm(id);
   const dmType = data.dmType || "text";
+  const textareaRef = useRef(null);
+
+  const insertVariable = (variableToken) => {
+    const textarea = textareaRef.current;
+    const current = data.text || "";
+    if (!textarea) {
+      updateField("text", current + (current ? " " : "") + variableToken);
+      return;
+    }
+    const start = textarea.selectionStart ?? current.length;
+    const end = textarea.selectionEnd ?? current.length;
+    const next = current.substring(0, start) + variableToken + current.substring(end);
+    updateField("text", next);
+
+    setTimeout(() => {
+      textarea.focus();
+      const newPos = start + variableToken.length;
+      textarea.setSelectionRange(newPos, newPos);
+    }, 0);
+  };
 
   return (
     <NodeBase
@@ -52,13 +73,40 @@ export default function DmNode({ id, data, selected }) {
 
         {dmType === "text" ? (
           <div>
-            <label className="node-label">Direct Message Content</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="node-label mb-0">Direct Message Content</label>
+            </div>
             <textarea
+              ref={textareaRef}
               rows={3}
               value={data.text || ""}
               onChange={(e) => updateField("text", e.target.value)}
-              placeholder="Hi there! Thanks for your comment. Here is the special link you requested: https://..."
+              placeholder="Hi {{username}}! Thanks for your comment. Here is the special link: https://..."
             />
+            {/* Dynamic Variable Chips */}
+            <div className="mt-2 pt-2 border-t border-white/5 space-y-1.5">
+              <div className="flex items-center gap-1 text-[11px] text-gray-400">
+                <AtSign className="w-3 h-3 text-violet-400" />
+                <span>Insert dynamic variable:</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { label: "Username", token: "{{username}}" },
+                  { label: "Full Name", token: "{{full_name}}" },
+                  { label: "Matched Keyword", token: "{{keyword}}" },
+                ].map((item) => (
+                  <button
+                    key={item.token}
+                    type="button"
+                    onClick={() => insertVariable(item.token)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-500/15 text-violet-300 border border-violet-500/30 hover:bg-violet-500/25 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <span>{item.label}</span>
+                    <span className="text-[10px] opacity-75 font-mono">{item.token}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         ) : (
           <div>

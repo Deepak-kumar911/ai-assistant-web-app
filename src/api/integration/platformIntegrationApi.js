@@ -44,3 +44,14 @@ export const reconnectInstagramApi = (params = {}) => {
         ...(agentId ? { agentId } : {})
     });
 }
+
+export const getInstagramMediaApi = (params = {}) => {
+    let query = "";
+    if (typeof params === "string") {
+        query = `?platformId=${params}`;
+    } else if (params && typeof params === "object") {
+        const q = new URLSearchParams(params).toString();
+        if (q) query = `?${q}`;
+    }
+    return getApiWithToken(`integration/instagram/media${query}`);
+}

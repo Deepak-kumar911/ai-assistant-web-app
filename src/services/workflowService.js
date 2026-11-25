@@ -10,31 +10,87 @@ import {
  * Frontend Workflow Service connecting Canvas and Scheduler to /api/v1/workflows
  * Reference: TRD §2.4, §6.5; AGENT_TASK_PLAN.md Task 25.
  */
+
+export const formatWorkflowPayload = (workflowData) => {
+  if (!workflowData) return workflowData;
+  const nodes = (workflowData.nodes || []).map((n) => ({
+    ...n,
+    nodeId: (n.nodeId || n.id || "").toString(),
+    id: (n.id || n.nodeId || "").toString(),
+    config: n.config || n.data || {},
+    data: n.data || n.config || {},
+  }));
+
+  const edges = (workflowData.edges || []).map((e) => ({
+    ...e,
+    edgeId: (e.edgeId || e.id || "").toString(),
+    id: (e.id || e.edgeId || "").toString(),
+    from: (e.from || e.source || "").toString(),
+    source: (e.source || e.from || "").toString(),
+    to: (e.to || e.target || "").toString(),
+    target: (e.target || e.to || "").toString(),
+  }));
+
+  return {
+    ...workflowData,
+    nodes,
+    edges,
+  };
+};
+
+export const formatWorkflowResponse = (workflow) => {
+  if (!workflow) return workflow;
+  const nodes = (workflow.nodes || []).map((n) => ({
+    ...n,
+    id: (n.nodeId || n.id || "").toString(),
+    data: n.config || n.data || {},
+  }));
+
+  const edges = (workflow.edges || []).map((e) => ({
+    ...e,
+    id: (e.edgeId || e.id || "").toString(),
+    source: (e.from || e.source || "").toString(),
+    target: (e.to || e.target || "").toString(),
+  }));
+
+  return {
+    ...workflow,
+    nodes,
+    edges,
+  };
+};
+
 export const workflowService = {
   // Fetch all workflows
   getAllWorkflows: async (params = {}) => {
     const query = new URLSearchParams(params).toString();
     const path = query ? `workflows?${query}` : 'workflows';
     const response = await getApiWithToken(path);
-    return response.data?.data || [];
+    const list = response.data?.data || [];
+    return list.map(formatWorkflowResponse);
   },
 
   // Fetch single workflow
   getWorkflow: async (id) => {
     const response = await getApiWithToken(`workflows/${id}`);
-    return response.data?.data || response.data;
+    const data = response.data?.data || response.data;
+    return formatWorkflowResponse(data);
   },
 
   // Create new workflow
   createWorkflow: async (workflowData) => {
-    const response = await postApiWithToken('workflows', workflowData);
-    return response.data?.data || response.data;
+    const payload = formatWorkflowPayload(workflowData);
+    const response = await postApiWithToken('workflows', payload);
+    const data = response.data?.data || response.data;
+    return formatWorkflowResponse(data);
   },
 
   // Update workflow
   updateWorkflow: async (id, workflowData) => {
-    const response = await putApiWithToken(`workflows/${id}`, workflowData);
-    return response.data?.data || response.data;
+    const payload = formatWorkflowPayload(workflowData);
+    const response = await putApiWithToken(`workflows/${id}`, payload);
+    const data = response.data?.data || response.data;
+    return formatWorkflowResponse(data);
   },
 
   // Delete workflow
@@ -46,18 +102,26 @@ export const workflowService = {
   // Duplicate workflow
   duplicateWorkflow: async (id) => {
     const response = await postApiWithToken(`workflows/${id}/duplicate`, {});
-    return response.data?.data || response.data;
+    const data = response.data?.data || response.data;
+    return formatWorkflowResponse(data);
   },
 
   // Validate workflow before saving
   validateWorkflow: async (nodes, edges) => {
-    const response = await postApiWithToken('workflows/validate', { nodes, edges });
+    const payload = formatWorkflowPayload({ nodes, edges });
+    const response = await postApiWithToken('workflows/validate', payload);
     return response.data?.data || response.data;
   },
 
   // Activate workflow (triggers schedule/execution)
   activateWorkflow: async (id) => {
     const response = await postApiWithToken(`workflows/${id}/activate`, {});
+    return response.data?.data || response.data;
+  },
+
+  // Immediately run/execute workflow
+  runWorkflow: async (id) => {
+    const response = await postApiWithToken(`workflows/${id}/run`, {});
     return response.data?.data || response.data;
   },
 

@@ -1,11 +1,16 @@
 import { getApiWithToken, postApiWithToken } from "../apiInterface"
 
-export const connectInstagramApi = ()=>{
-    return  getApiWithToken(`integration/instagram/connectInstagram`)
+export const connectInstagramApi = (params = {})=>{
+    const query = new URLSearchParams(params).toString();
+    return getApiWithToken(`integration/instagram/connectInstagram${query ? `?${query}` : ""}`)
+}
+
+export const instagramCallbackApi = (payload) => {
+    return postApiWithToken(`integration/instagram/callback`, payload);
 }
 
 export const getInstagramAccessTokenApi = ({code="",aiAgentId="",categoryId=""})=>{
-    return  getApiWithToken(`integration/instagram/auth/access-token/${aiAgentId}/${categoryId}?code=${code}`)
+    return getApiWithToken(`integration/instagram/auth/access-token/${aiAgentId}/${categoryId}?code=${code}`)
 }
 
 export const createInstaMediaContainerApi = (payload)=>{

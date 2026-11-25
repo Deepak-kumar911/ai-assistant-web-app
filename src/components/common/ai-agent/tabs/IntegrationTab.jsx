@@ -6,7 +6,7 @@ import { FaGlobe, FaWhatsapp, FaInstagram, FaFacebook, FaSlack, FaGoogle, FaMicr
 import { SiZapier, SiSalesforce } from "react-icons/si";
 import Loader from "../../Loader";
 import { useNavigate } from "react-router-dom";
-import { getAllPlatformIntegrationApi, getInstagramStatusApi, reconnectInstagramApi } from "../../../../api/integration/platformIntegrationApi";
+import { getAllPlatformIntegrationApi, getInstagramStatusApi, reconnectInstagramApi, oauthIntegratePlatformApi } from "../../../../api/integration/platformIntegrationApi";
 import { platformIntegationList } from "../../../../utils/platformIntegrationList";
 import { toast } from "react-toastify";
 import { FiPlus, FiLink, FiTrendingUp, FiCheckCircle, FiAlertCircle, FiMoreVertical, FiRefreshCw, FiExternalLink, FiAlertTriangle } from "react-icons/fi";
@@ -92,6 +92,48 @@ export default function IntegrationTab({ agentId }) {
     return () => window.removeEventListener('click', handleOutsideClick);
   }, [activeMenuId]);
 
+  // Listen for OAuth completion from popup
+  useEffect(() => {
+    const handleMessage = async (event) => {
+      if (event.origin !== window.location.origin) return;
+      const { code, platform } = event.data || {};
+      if (!code) return;
+
+      try {
+        setLoading(true);
+        await oauthIntegratePlatformApi({
+          platform: platform || "instagram",
+          code,
+          agentId,
+        });
+        toast.success("Instagram reconnected successfully");
+        await fetchList();
+      } catch (error) {
+        console.error("Popup OAuth reconnect error:", error);
+        toast.error(error?.response?.data?.message || "Reconnection failed");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [agentId]);
+
+  const openOAuthPopup = (url, type = "instagram") => {
+    const width = 600;
+    const height = 700;
+    const left = window.screenX + (window.outerWidth - width) / 2;
+    const top = window.screenY + (window.outerHeight - height) / 2;
+
+    const popup = window.open(
+      url,
+      `${type}-reconnect-oauth`,
+      `width=${width},height=${height},left=${left},top=${top},popup=yes,toolbar=no,menubar=no,location=no,status=no`
+    );
+    return popup;
+  };
+
   const handleReconnect = async (item) => {
     try {
       setReconnectingId(item._id);
@@ -100,7 +142,11 @@ export default function IntegrationTab({ agentId }) {
       const response = await reconnectInstagramApi({ platformId: item._id, agentId });
       const authUrl = response?.data?.url;
       if (authUrl) {
-        window.location.href = authUrl;
+        const popup = openOAuthPopup(authUrl, "instagram");
+        if (!popup || popup.closed || typeof popup.closed === "undefined") {
+          // Fallback to full-page redirect if popup blocked
+          window.location.href = authUrl;
+        }
       } else {
         toast.error("Failed to generate reconnect authorization link");
       }
@@ -208,7 +254,7 @@ export default function IntegrationTab({ agentId }) {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {list.map((item, idx) => {
               const platform = platformIntegationList?.find(ele => ele?.type === item?.type);
-              
+
               // Derive health status for Instagram using Task 46 status endpoint
               const isInstagram = item?.type === 'instagram';
               const effectiveStatus = (isInstagram && instagramHealth?.status)
@@ -236,11 +282,10 @@ export default function IntegrationTab({ agentId }) {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.04 }}
                   onClick={handleCardClick}
-                  className={`group relative p-5 rounded-2xl bg-[#0F172A]/70 border backdrop-blur-xl text-left transition-all duration-200 cursor-pointer shadow-lg flex flex-col justify-between ${
-                    isConnected
+                  className={`group relative p-5 rounded-2xl bg-[#0F172A]/70 border backdrop-blur-xl text-left transition-all duration-200 cursor-pointer shadow-lg flex flex-col justify-between ${isConnected
                       ? 'border-white/10 hover:border-white/20 hover:shadow-cyan-500/5'
                       : 'border-amber-500/30 hover:border-amber-500/50 bg-amber-500/[0.03]'
-                  }`}
+                    }`}
                 >
                   <div>
                     {/* Top Right: Status Badge & 3-Dot Menu */}
@@ -251,13 +296,12 @@ export default function IntegrationTab({ agentId }) {
 
                       <div className="flex items-center gap-1.5">
                         {/* Status Badge */}
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          isConnected
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${isConnected
                             ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                             : effectiveStatus === 'expired'
                               ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
                               : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                        }`}>
+                          }`}>
                           {isConnected ? (
                             <>
                               <FiCheckCircle size={10} className="text-emerald-400" />
@@ -377,10 +421,10 @@ export default function IntegrationTab({ agentId }) {
       </div>
 
       {/* Add New Integration Modal */}
-      <IntegrationModal 
-        isOpen={isOpen} 
-        refetch={fetchList} 
-        setIsOpen={setIsOpen} 
+      <IntegrationModal
+        isOpen={isOpen}
+        refetch={fetchList}
+        setIsOpen={setIsOpen}
         agentId={agentId}
       />
     </>

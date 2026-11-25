@@ -198,7 +198,6 @@ export default function InstagramPreview({ data = {}, onClose }) {
                 </div>
                 <div>
                   <p className="text-xs font-bold text-white leading-tight">your_brand</p>
-                  <p className="text-[10px] text-white/60 leading-tight">Sponsored</p>
                 </div>
               </div>
               <MoreHorizontal className="w-4 h-4 text-white/80" />
@@ -265,22 +264,10 @@ export default function InstagramPreview({ data = {}, onClose }) {
               <Bookmark className="w-5 h-5 text-white hover:text-amber-400 cursor-pointer transition-colors" />
             </div>
 
-            {/* Likes count */}
-            <div className="px-3 pb-1 text-xs font-bold text-white">
-              Liked by alex_marketing and 1,428 others
-            </div>
-
             {/* Caption & Comments */}
             <div className="insta-caption-area">
               <p className="text-xs text-white/90 leading-relaxed">
-                <span className="font-bold text-white mr-1.5">your_brand</span>
                 {data.caption || "Sharing our latest update with the community! Drop a comment below 👇 #growth #saas #ai"}
-              </p>
-              <p className="text-[11px] text-white/50 mt-1 cursor-pointer">
-                View all 36 comments
-              </p>
-              <p className="text-[9px] uppercase tracking-wider text-white/40 mt-1">
-                2 HOURS AGO
               </p>
             </div>
           </div>

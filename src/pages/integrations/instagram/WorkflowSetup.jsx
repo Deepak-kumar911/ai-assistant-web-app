@@ -1,74 +1,196 @@
 // pages/WorkflowSetup.jsx
-import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useNavigate, useSearchParams, useLocation, useParams } from 'react-router-dom';
+import { useSelector } from 'react-redux';
+import { ReactFlowProvider, useReactFlow } from 'reactflow';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Save,
   ArrowLeft,
   AlertCircle,
-  AlertTriangle,
   CheckCircle,
-  XCircle,
   Zap,
   Shield,
   Loader2,
+  MoreVertical,
+  Play,
+  Trash2,
   Sparkles,
+  Pause,
+  Check,
+  LayoutGrid,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import FlowCanvas from '../../../components/workflow/canvas/FlowCanvas';
 import WorkflowValidation from '../../../components/workflow/WorkflowValidation';
 import { workflowService } from '../../../services/workflowService';
 import { validateWorkflow } from '../../../components/workflow/NodeValidator';
-import { instagramTemplate } from '../../../components/templates/InstagramTemplate';
+import {
+  getInstagramPostSchedulerTemplate,
+  getInstagramCommentWorkflowTemplate,
+} from '../../../components/templates/InstagramTemplate';
 import Toast from '../../../components/common/Toast';
 import LoadingSpinner from '../../../components/common/LoadingSpinner';
 
-export default function WorkflowSetup() {
+function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { platformId } = useParams();
   const [searchParams] = useSearchParams();
-  const workflowId = searchParams.get('workflowId');
+  const rawWorkflowId = searchParams.get('workflowId');
+  const isNewWorkflow = rawWorkflowId === 'new';
+  const workflowId = isNewWorkflow ? null : rawWorkflowId;
+
+  const { getNodes, getEdges, setNodes: rfSetNodes, setEdges: rfSetEdges, zoomIn, zoomOut, fitView } = useReactFlow();
+  const [isLocked, setIsLocked] = useState(false);
+  const canvasRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const integrationDetail = useSelector((state) => state?.integration?.details);
+
+  const resolvedCredId = useMemo(() => {
+    const cred =
+      integrationDetail?.credentialId ||
+      integrationDetail?.credentailId?._id ||
+      integrationDetail?.credentailId ||
+      integrationDetail?._id;
+    return cred ? cred.toString() : '';
+  }, [integrationDetail]);
+
+  const resolvedIgUserId = useMemo(() => {
+    return integrationDetail?.igUserId ? integrationDetail.igUserId.toString() : '';
+  }, [integrationDetail]);
+
+  // Determine effective workflow mode
+  const effectiveMode = useMemo(() => {
+    if (propWorkflowMode) return propWorkflowMode;
+    const path = location.pathname.toLowerCase();
+    if (path.includes('comments-workflows') || path.includes('comment-workflow')) {
+      return 'comment-workflow';
+    }
+    return 'post-scheduler';
+  }, [propWorkflowMode, location.pathname]);
+
+  const generateDefaultName = useCallback((mode) => {
+    const timeStr = new Date().toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    if (mode === 'comment-workflow') {
+      return `Instagram Comment Automation • ${timeStr}`;
+    }
+    return `Instagram Post Scheduler • ${timeStr}`;
+  }, []);
+
+  // Compute template ONCE so both nodes and edges share identical IDs
+  const initialTemplate = useMemo(() => {
+    return effectiveMode === 'comment-workflow'
+      ? getInstagramCommentWorkflowTemplate()
+      : getInstagramPostSchedulerTemplate({
+          credentialId: resolvedCredId,
+          igUserId: resolvedIgUserId,
+        });
+  }, [effectiveMode, resolvedCredId, resolvedIgUserId]);
 
   const [workflow, setWorkflow] = useState(null);
-  const [workflowName, setWorkflowName] = useState('');
-  const [nodes, setNodes] = useState([]);
-  const [edges, setEdges] = useState([]);
+  const [workflowName, setWorkflowName] = useState(() =>
+    workflowId ? '' : generateDefaultName(effectiveMode)
+  );
+  const [workflowStatus, setWorkflowStatus] = useState('draft');
+
+  const isCommentMode = effectiveMode === 'comment-workflow';
+  const isExecutionLocked =
+    workflowStatus === 'running' ||
+    workflowStatus === 'completed' ||
+    workflowStatus === 'scheduled' ||
+    workflowStatus === 'paused' ||
+    (isCommentMode && workflowStatus === 'active');
+
+  // Synchronous initialization from the same template object
+  const [nodes, setNodes] = useState(() => {
+    if (workflowId) return [];
+    return initialTemplate.nodes;
+  });
+  const [edges, setEdges] = useState(() => {
+    if (workflowId) return [];
+    return initialTemplate.edges;
+  });
+
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [executing, setExecuting] = useState(false);
   const [validation, setValidation] = useState({ isValid: true, errors: [], warnings: [] });
   const [showValidation, setShowValidation] = useState(false);
   const [toast, setToast] = useState(null);
-  const [autoSave, setAutoSave] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const prevModeRef = useRef(effectiveMode);
 
+  // Close 3-dot menu on outside click
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  // Debounced validation on node/edge structure changes
+  useEffect(() => {
+    if (nodes && nodes.length > 0) {
+      const timer = setTimeout(() => {
+        const result = validateWorkflow(nodes, edges);
+        setValidation(result);
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+  }, [nodes?.length, edges]);
+
+  // Load existing workflow if workflowId is provided
   useEffect(() => {
     if (workflowId) {
       fetchWorkflow();
-    } else {
+    } else if (prevModeRef.current !== effectiveMode) {
+      prevModeRef.current = effectiveMode;
       initializeTemplate();
     }
-  }, [workflowId]);
-
-  // Auto-save every 30 seconds
-  useEffect(() => {
-    if (!workflowId && nodes.length === 0) return;
-
-    const interval = setInterval(() => {
-      if (nodes.length > 0 && workflowName) {
-        handleSave(true);
-      }
-    }, 30000);
-
-    return () => clearInterval(interval);
-  }, [nodes, edges, workflowName]);
+  }, [workflowId, effectiveMode]);
 
   const fetchWorkflow = async () => {
     setLoading(true);
     try {
       const data = await workflowService.getWorkflow(workflowId);
       setWorkflow(data);
-      setWorkflowName(data.name || 'Untitled Workflow');
-      setNodes(data.nodes || []);
-      setEdges(data.edges || []);
-      const validationResult = validateWorkflow(data.nodes || [], data.edges || []);
-      setValidation(validationResult);
+      setWorkflowName(data.name || generateDefaultName(effectiveMode));
+      const fetchedStatus = data.status || 'draft';
+      setWorkflowStatus(fetchedStatus);
+      const isLockedMode =
+        fetchedStatus === 'running' ||
+        fetchedStatus === 'completed' ||
+        fetchedStatus === 'scheduled' ||
+        fetchedStatus === 'paused';
+
+      const loadedNodes = (data.nodes || []).map((n) => ({
+        ...n,
+        data: {
+          ...(n.data || n.config || {}),
+          workflowStatus: fetchedStatus,
+          isWorkflowLocked: isLockedMode,
+        },
+      }));
+      const loadedEdges = data.edges || [];
+      setNodes(loadedNodes);
+      setEdges(loadedEdges);
+      rfSetNodes(loadedNodes);
+      rfSetEdges(loadedEdges);
+      setValidation(validateWorkflow(loadedNodes, loadedEdges));
     } catch (error) {
       showToast('Failed to load workflow', 'error');
     } finally {
@@ -76,178 +198,507 @@ export default function WorkflowSetup() {
     }
   };
 
+  // Keep node configurations synchronized with workflowStatus lock state
+  useEffect(() => {
+    if (workflowStatus) {
+      rfSetNodes((nds) =>
+        (nds || []).map((n) => ({
+          ...n,
+          data: {
+            ...n.data,
+            workflowStatus,
+            isWorkflowLocked: isExecutionLocked,
+          },
+        }))
+      );
+    }
+  }, [workflowStatus, isExecutionLocked, rfSetNodes]);
+
   const initializeTemplate = () => {
-    setNodes(instagramTemplate.nodes);
-    setEdges(instagramTemplate.edges);
-    setWorkflowName('Instagram Lead Automation');
-    const validationResult = validateWorkflow(instagramTemplate.nodes, instagramTemplate.edges);
-    setValidation(validationResult);
+    const template = initialTemplate;
+    setNodes(template.nodes);
+    setEdges(template.edges);
+    rfSetNodes(template.nodes);
+    rfSetEdges(template.edges);
+    setWorkflowName(generateDefaultName(effectiveMode));
+    setWorkflowStatus('draft');
+    setValidation(validateWorkflow(template.nodes, template.edges));
   };
 
   const showToast = (message, type = 'info') => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
+    setTimeout(() => setToast(null), 3500);
   };
 
-  const handleNodesChange = (newNodes) => {
-    setNodes(newNodes);
-    const validationResult = validateWorkflow(newNodes, edges);
-    setValidation(validationResult);
+  const handleNodesChange = useCallback((changesOrNewNodes) => {
+    if (typeof changesOrNewNodes === 'function') {
+      setNodes((current) => changesOrNewNodes(current));
+    } else if (Array.isArray(changesOrNewNodes)) {
+      setNodes(changesOrNewNodes);
+    }
+  }, []);
+
+  const handleEdgesChange = useCallback((changesOrNewEdges) => {
+    if (typeof changesOrNewEdges === 'function') {
+      setEdges((current) => changesOrNewEdges(current));
+    } else if (Array.isArray(changesOrNewEdges)) {
+      setEdges(changesOrNewEdges);
+    }
+  }, []);
+
+  const handleValidateClick = () => {
+    setMenuOpen(false);
+    const liveNodes = getNodes?.()?.length ? getNodes() : nodes;
+    const liveEdges = getEdges?.()?.length ? getEdges() : edges;
+    const finalValidation = validateWorkflow(liveNodes, liveEdges);
+    setValidation(finalValidation);
+    setShowValidation(true);
   };
 
-  const handleEdgesChange = (newEdges) => {
-    setEdges(newEdges);
-    const validationResult = validateWorkflow(nodes, newEdges);
-    setValidation(validationResult);
-  };
+  const handleSave = async (targetStatus = workflowStatus) => {
+    setMenuOpen(false);
+    const liveNodes = getNodes?.()?.length ? getNodes() : nodes;
+    const liveEdges = getEdges?.()?.length ? getEdges() : edges;
+    const finalValidation = validateWorkflow(liveNodes, liveEdges);
 
-  const handleSave = async (isAutoSave = false) => {
-    const finalValidation = validateWorkflow(nodes, edges);
-
-    if (!finalValidation.isValid && !isAutoSave) {
+    if (!finalValidation.isValid) {
       setValidation(finalValidation);
       setShowValidation(true);
-      showToast('Please fix validation errors before saving', 'error');
-      return;
+      showToast('Please resolve validation errors before saving', 'error');
+      return null;
     }
 
-    if (isAutoSave) {
-      setAutoSave(true);
-    } else {
-      setSaving(true);
-    }
-
+    setSaving(true);
     try {
+      const isCommentMode = effectiveMode === 'comment-workflow';
+      const resolvedName = workflowName?.trim() || generateDefaultName(effectiveMode);
+
       const workflowData = {
-        name: workflowName || 'Instagram Lead Automation',
-        nodes,
-        edges,
-        type: 'instagram-post',
+        name: resolvedName,
+        nodes: liveNodes,
+        edges: liveEdges,
+        status: targetStatus,
+        type: isCommentMode ? 'instagram-comment' : 'instagram-post',
         updatedAt: new Date().toISOString(),
       };
 
+      let savedResult;
       if (workflowId) {
-        await workflowService.updateWorkflow(workflowId, workflowData);
-        if (!isAutoSave) showToast('Workflow updated successfully', 'success');
+        savedResult = await workflowService.updateWorkflow(workflowId, workflowData);
+        showToast('Workflow saved successfully', 'success');
       } else {
-        const created = await workflowService.createWorkflow(workflowData);
-        if (!isAutoSave) {
-          showToast('Workflow created successfully', 'success');
-          navigate(`/workflow/setup?workflowId=${created._id}`);
+        savedResult = await workflowService.createWorkflow(workflowData);
+        showToast('Workflow created successfully', 'success');
+        if (savedResult?._id || savedResult?.id) {
+          const newId = savedResult._id || savedResult.id;
+          const targetPlatformId = platformId || 'instagram';
+          const basePath = effectiveMode === 'comment-workflow' ? 'comments-workflows' : 'post-scheduler';
+          navigate(
+            `/ai-agent/integration/${targetPlatformId}/instagram/${basePath}?workflowId=${newId}`,
+            { replace: true }
+          );
         }
       }
+
+      setWorkflowStatus(targetStatus);
+      return savedResult;
     } catch (error) {
-      if (!isAutoSave) showToast('Failed to save workflow', 'error');
+      console.error('[WORKFLOW SAVE ERROR]', error);
+      const errorMsg =
+        error?.response?.data?.error ||
+        error?.response?.data?.message ||
+        error?.message ||
+        'Failed to save workflow';
+      showToast(errorMsg, 'error');
+      return null;
     } finally {
       setSaving(false);
-      setAutoSave(false);
     }
   };
 
+  const handleStatusChange = async (newStatus) => {
+    setMenuOpen(false);
+    setWorkflowStatus(newStatus);
+    if (workflowId) {
+      await handleSave(newStatus);
+    }
+  };
+
+  // Immediate run / execution
+  const handleRunInstant = async () => {
+    setMenuOpen(false);
+    // Ensure workflow is saved first
+    let currentId = workflowId;
+    if (!currentId) {
+      const created = await handleSave('active');
+      currentId = created?._id || created?.id;
+      if (!currentId) return;
+    }
+
+    setExecuting(true);
+    try {
+      const res = await workflowService.runWorkflow(currentId);
+      showToast('Workflow triggered! Post published / scheduled immediately 🚀', 'success');
+      const updatedStatus = res?.data?.status || (res?.instanceStatus === 'waiting' ? 'completed' : 'completed');
+      setWorkflowStatus(updatedStatus);
+      if (workflowId) {
+        fetchWorkflow();
+      }
+    } catch (err) {
+      const errMsg =
+        err?.response?.data?.message || err?.message || 'Failed to execute workflow';
+      showToast(errMsg, 'error');
+    } finally {
+      setExecuting(false);
+    }
+  };
+
+  const handleDeleteWorkflow = async () => {
+    setMenuOpen(false);
+    if (!workflowId) return;
+    if (!window.confirm('Are you sure you want to delete this workflow?')) return;
+
+    try {
+      await workflowService.deleteWorkflow(workflowId);
+      showToast('Workflow deleted successfully', 'success');
+      handleBack();
+    } catch (err) {
+      showToast('Failed to delete workflow', 'error');
+    }
+  };
+
+  const handleAutoAlign = (direction = 'LR') => {
+    setMenuOpen(false);
+    canvasRef.current?.autoLayout(direction);
+    showToast(`Nodes aligned (${direction === 'LR' ? 'Horizontal' : 'Vertical'})`, 'info');
+  };
+
   const handleBack = () => {
-    navigate(-1);
+    const targetPlatformId = platformId || 'instagram';
+    const basePath = effectiveMode === 'comment-workflow' ? 'comments-workflows' : 'post-scheduler';
+    navigate(`/ai-agent/integration/${targetPlatformId}/instagram/${basePath}`);
   };
 
   if (loading) return <LoadingSpinner />;
 
   return (
     <div className="h-[calc(100vh-4.25rem)] w-full flex flex-col overflow-hidden bg-[#080C14]">
-      {/* Sleek Compact Header */}
-      <div className="bg-[#0F172A]/85 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-2.5 shrink-0 z-20">
-        <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
-          {/* Left: Back & Title */}
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Sleek, Distraction-Free Header */}
+      <div className="bg-[#0F172A]/85 backdrop-blur-xl border-b border-white/10 px-4 sm:px-6 py-2 shrink-0 z-20">
+        <div className="flex items-center justify-between gap-3">
+          {/* Left: Back & Editable Title */}
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={handleBack}
               className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0"
-              title="Go back"
+              title="Back to Schedulers List"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
 
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0 shadow-sm shadow-cyan-500/10">
-                <Zap className="w-3.5 h-3.5" />
-              </div>
               <input
                 type="text"
                 value={workflowName}
                 onChange={(e) => setWorkflowName(e.target.value)}
                 placeholder="Workflow Name"
-                className="bg-white/[0.04] hover:bg-white/[0.07] focus:bg-[#080C14] text-xs sm:text-sm font-bold text-[#F8FAFC] border border-white/10 focus:border-cyan-500/70 rounded-lg px-2.5 py-1 outline-none transition-all w-44 sm:w-60 truncate"
+                className="bg-transparent hover:bg-white/[0.04] focus:bg-[#080C14] text-xs sm:text-sm font-bold text-[#F8FAFC] border border-transparent focus:border-cyan-500/70 rounded-lg px-2 py-1 outline-none transition-all w-56 sm:w-80 truncate"
               />
-            </div>
 
-            {/* Validation Status Pill */}
-            <div className="hidden md:flex items-center gap-1.5">
-              {!validation.isValid ? (
-                <button
-                  type="button"
-                  onClick={() => setShowValidation(true)}
-                  className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[11px] font-semibold hover:bg-rose-500/20 transition-colors cursor-pointer"
-                >
-                  <AlertCircle className="w-3 h-3 shrink-0" />
-                  <span>{validation.errors.length} {validation.errors.length === 1 ? 'error' : 'errors'}</span>
-                </button>
-              ) : validation.warnings.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setShowValidation(true)}
-                  className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] font-semibold hover:bg-amber-500/20 transition-colors cursor-pointer"
-                >
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                  <span>{validation.warnings.length} {validation.warnings.length === 1 ? 'warning' : 'warnings'}</span>
-                </button>
-              ) : (
-                <div className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold">
-                  <CheckCircle className="w-3 h-3 shrink-0" />
-                  <span>Ready to deploy</span>
+              {/* Status Indicator Chip */}
+              <div
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide uppercase border flex items-center gap-1.5 ${
+                  workflowStatus === 'completed'
+                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                    : workflowStatus === 'running'
+                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                    : workflowStatus === 'scheduled' || workflowStatus === 'active'
+                    ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                    : workflowStatus === 'failed'
+                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                    : workflowStatus === 'paused'
+                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                    : 'bg-slate-500/15 text-slate-300 border-slate-500/30'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    workflowStatus === 'running'
+                      ? 'bg-amber-400 animate-ping'
+                      : workflowStatus === 'completed'
+                      ? 'bg-emerald-400'
+                      : workflowStatus === 'scheduled' || workflowStatus === 'active'
+                      ? 'bg-cyan-400 animate-pulse'
+                      : workflowStatus === 'failed'
+                      ? 'bg-rose-400'
+                      : 'bg-slate-400'
+                  }`}
+                />
+                <span>
+                  {effectiveMode === 'comment-workflow' && workflowStatus === 'active'
+                    ? 'Active (Listening)'
+                    : workflowStatus === 'active'
+                    ? 'Active / Scheduled'
+                    : workflowStatus}
+                </span>
+              </div>
+
+              {/* Canvas Lock Indicator */}
+              {isLocked && (
+                <div className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                  <Lock className="w-3 h-3 text-amber-400" />
+                  <span>Locked</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Right Action Controls */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {autoSave && (
-              <div className="hidden sm:flex items-center gap-1.5 text-[#94A3B8] text-[11px]">
-                <Loader2 className="w-3 h-3 animate-spin text-cyan-400" />
-                <span>Saving...</span>
-              </div>
+          {/* Right: Quick Run & 3-Dot Options Menu */}
+          <div className="flex items-center gap-2 shrink-0 relative" ref={menuRef}>
+            {/* Quick Run / Trigger Instant Button (Only available when in draft or failed stage) */}
+            {!isExecutionLocked && (
+              <button
+                type="button"
+                onClick={handleRunInstant}
+                disabled={executing || saving}
+                className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                title="Run and publish instantly"
+              >
+                {executing ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )}
+                <span className="hidden sm:inline">{executing ? 'Running...' : 'Run Now'}</span>
+              </button>
             )}
 
+            {/* Quick Save Button */}
             <button
               type="button"
-              onClick={() => setShowValidation(true)}
-              className="px-3 py-1.5 bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 rounded-lg text-xs font-semibold text-[#CBD5E1] hover:text-white transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Shield className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Validate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleSave(false)}
+              onClick={() => handleSave()}
               disabled={saving}
-              className="px-3.5 py-1.5 bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 text-[#080C14] rounded-lg text-xs font-bold transition-all shadow-[0_0_12px_rgba(6,182,212,0.25)] hover:shadow-[0_0_18px_rgba(6,182,212,0.4)] disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 text-[#080C14] rounded-lg text-xs font-bold transition-all shadow-md shadow-cyan-500/20 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
             >
               {saving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}
-              <span>{saving ? 'Saving...' : 'Save Workflow'}</span>
+              <span>{saving ? 'Saving...' : 'Save'}</span>
             </button>
+
+            {/* 3-Dot Menu Button */}
+            <button
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="p-1.5 rounded-lg text-[#94A3B8] hover:text-white hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer"
+              title="Workflow options"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {/* 3-Dot Dropdown Menu */}
+            <AnimatePresence>
+              {menuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.95, y: -4 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: -4 }}
+                  className="absolute right-0 top-11 w-56 bg-[#0F172A] border border-white/15 rounded-xl shadow-2xl p-1.5 z-30 space-y-1 text-left"
+                >
+                  {/* Status Options */}
+                  <div className="px-2 py-1 text-[10px] font-bold text-[#94A3B8] uppercase tracking-wider">
+                    Flow Status
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 px-1">
+                    <button
+                      type="button"
+                      onClick={() => handleStatusChange('draft')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                        workflowStatus === 'draft'
+                          ? 'bg-slate-500/20 text-white border border-slate-500/40'
+                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      Draft
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStatusChange('active')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                        workflowStatus === 'active'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      Active
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleStatusChange('paused')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
+                        workflowStatus === 'paused'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      Paused
+                    </button>
+                  </div>
+
+                  <div className="h-px bg-white/10 my-1" />
+
+                  {/* Actions */}
+                  <button
+                    type="button"
+                    onClick={() => handleSave()}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Save className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Save Workflow</span>
+                  </button>
+
+                  {!isExecutionLocked && (
+                    <button
+                      type="button"
+                      onClick={handleRunInstant}
+                      className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-emerald-500/15 hover:text-emerald-300 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Run Now (Instant)</span>
+                    </button>
+                  )}
+
+                  <div className="h-px bg-white/10 my-1" />
+
+                  {/* Canvas Controls */}
+                  <div className="px-2 py-1 text-[10px] font-bold text-[#94A3B8] uppercase tracking-wider">
+                    Canvas Controls
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      zoomIn({ duration: 250 });
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <ZoomIn className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Zoom In</span>
+                    </div>
+                    <span className="text-[10px] text-gray-500 font-mono">+</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      zoomOut({ duration: 250 });
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <ZoomOut className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Zoom Out</span>
+                    </div>
+                    <span className="text-[10px] text-gray-500 font-mono">-</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      fitView({ padding: 0.2, duration: 300 });
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Focus / Fit View</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsLocked(!isLocked);
+                      setMenuOpen(false);
+                      showToast(isLocked ? "Canvas Unlocked" : "Canvas Locked", "info");
+                    }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      {isLocked ? (
+                        <Lock className="w-3.5 h-3.5 text-amber-400" />
+                      ) : (
+                        <Unlock className="w-3.5 h-3.5 text-cyan-400" />
+                      )}
+                      <span>{isLocked ? "Unlock Canvas" : "Lock Canvas"}</span>
+                    </div>
+                    {isLocked && (
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-semibold">
+                        Locked
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAutoAlign('LR')}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Auto-Align (Horizontal)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAutoAlign('TB')}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Auto-Align (Vertical)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleValidateClick}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#E2E8F0] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Validate Workflow</span>
+                  </button>
+
+                  {workflowId && (
+                    <>
+                      <div className="h-px bg-white/10 my-1" />
+                      <button
+                        type="button"
+                        onClick={handleDeleteWorkflow}
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                        <span>Delete Workflow</span>
+                      </button>
+                    </>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
       </div>
 
-      {/* Main Flow Canvas Viewport */}
+      {/* Main Flow Canvas: Only nodes and connections are displayed */}
       <div className="flex-1 w-full h-full relative overflow-hidden">
         <FlowCanvas
+          ref={canvasRef}
           nodes={nodes}
           edges={edges}
+          isLocked={isLocked}
           onNodesChange={handleNodesChange}
           onEdgesChange={handleEdgesChange}
         />
@@ -259,13 +710,19 @@ export default function WorkflowSetup() {
           validation={validation}
           nodes={nodes}
           onClose={() => setShowValidation(false)}
-          onFix={() => {
-            setShowValidation(false);
-          }}
+          onFix={() => setShowValidation(false)}
         />
       )}
 
       {toast && <Toast message={toast.message} type={toast.type} />}
     </div>
+  );
+}
+
+export default function WorkflowSetup(props) {
+  return (
+    <ReactFlowProvider>
+      <WorkflowSetupContent {...props} />
+    </ReactFlowProvider>
   );
 }

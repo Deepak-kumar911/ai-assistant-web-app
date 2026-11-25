@@ -22,8 +22,8 @@ export const validateNode = (node) => {
             break;
 
         case 'instagram':
-            if (!node.data.credentialId) {
-                errors.push({ nodeId: node.id, field: 'credentialId', message: 'Instagram account is required' });
+            if (!node.data.credentialId && !node.data.platformIntegrationId && !node.data.igUserId) {
+                warnings.push({ nodeId: node.id, field: 'credentialId', message: 'Instagram account connection will be auto-resolved from active integration' });
             }
             if (!node.data.postType) {
                 errors.push({ nodeId: node.id, field: 'postType', message: 'Post type is required' });
@@ -50,8 +50,11 @@ export const validateNode = (node) => {
                 errors.push({ nodeId: node.id, field: 'mode', message: 'Reply mode is required' });
             }
             if (node.data.mode === 'keyword') {
-                if (!node.data.keyword || node.data.keyword.trim() === '') {
-                    errors.push({ nodeId: node.id, field: 'keyword', message: 'Keyword is required for keyword mode' });
+                const hasKeywords =
+                    (Array.isArray(node.data.keywords) && node.data.keywords.length > 0) ||
+                    (typeof node.data.keyword === 'string' && node.data.keyword.trim() !== '');
+                if (!hasKeywords) {
+                    errors.push({ nodeId: node.id, field: 'keywords', message: 'At least one trigger keyword is required' });
                 }
                 if (!node.data.reply || node.data.reply.trim() === '') {
                     errors.push({ nodeId: node.id, field: 'reply', message: 'Reply message is required' });
@@ -75,6 +78,12 @@ export const validateNode = (node) => {
                 if (!node.data.templateName || node.data.templateName.trim() === '') {
                     errors.push({ nodeId: node.id, field: 'templateName', message: 'Template name is required' });
                 }
+            }
+            break;
+
+        case 'selectInstagramPost':
+            if (!node.data?.postId) {
+                warnings.push({ nodeId: node.id, field: 'postId', message: 'Select an Instagram post or enter a Post ID to monitor comments' });
             }
             break;
     }
@@ -103,20 +112,27 @@ export const validateWorkflow = (nodes, edges) => {
 
     // Check for disconnected nodes
     const connectedNodes = new Set();
-    edges.forEach(edge => {
-        connectedNodes.add(edge.source);
-        connectedNodes.add(edge.target);
-    });
+    if (Array.isArray(edges)) {
+        edges.forEach(edge => {
+            const s = edge?.source || edge?.from;
+            const t = edge?.target || edge?.to;
+            if (s) connectedNodes.add(String(s));
+            if (t) connectedNodes.add(String(t));
+        });
+    }
 
-    nodes.forEach(node => {
-        if (!connectedNodes.has(node.id) && nodes.length > 1) {
-            warnings.push({
-                nodeId: node.id,
-                field: 'connection',
-                message: `Node "${node.type}" is not connected to the workflow`
-            });
-        }
-    });
+    if (Array.isArray(nodes)) {
+        nodes.forEach(node => {
+            const id = node?.id || node?.nodeId;
+            if (id && !connectedNodes.has(String(id)) && nodes.length > 1) {
+                warnings.push({
+                    nodeId: id,
+                    field: 'connection',
+                    message: `Node "${node.type}" is not connected to the workflow`
+                });
+            }
+        });
+    }
 
     // Check for cycles
     if (hasCycle(nodes, edges)) {
@@ -127,13 +143,13 @@ export const validateWorkflow = (nodes, edges) => {
         });
     }
 
-    // Check for start node (schedule node should be at the beginning)
-    const hasScheduleNode = nodes.some(node => node.type === 'schedule');
-    if (!hasScheduleNode && nodes.length > 0) {
+    // Check for start node (schedule or selectInstagramPost or instagram)
+    const hasStartNode = Array.isArray(nodes) && nodes.some(node => ['schedule', 'selectInstagramPost', 'instagram'].includes(node?.type));
+    if (!hasStartNode && Array.isArray(nodes) && nodes.length > 0) {
         errors.push({
             nodeId: null,
             field: 'workflow',
-            message: 'Workflow must have a schedule node to trigger the automation'
+            message: 'Workflow must have a trigger node (Schedule or Select Instagram Post)'
         });
     }
 
@@ -147,16 +163,29 @@ export const validateWorkflow = (nodes, edges) => {
 };
 
 const hasCycle = (nodes, edges) => {
+    if (!Array.isArray(nodes) || !Array.isArray(edges) || nodes.length === 0) return false;
     const graph = new Map();
     const visited = new Set();
     const recursionStack = new Set();
 
     nodes.forEach(node => {
-        graph.set(node.id, []);
+        const id = node?.id || node?.nodeId;
+        if (id) {
+            graph.set(String(id), []);
+        }
     });
 
     edges.forEach(edge => {
-        graph.get(edge.source).push(edge.target);
+        const source = edge?.source || edge?.from;
+        const target = edge?.target || edge?.to;
+        if (source && target) {
+            const s = String(source);
+            const t = String(target);
+            if (!graph.has(s)) {
+                graph.set(s, []);
+            }
+            graph.get(s).push(t);
+        }
     });
 
     const hasCycleUtil = (nodeId) => {
@@ -175,8 +204,8 @@ const hasCycle = (nodes, edges) => {
         return false;
     };
 
-    for (const node of nodes) {
-        if (hasCycleUtil(node.id)) return true;
+    for (const [nodeId] of graph) {
+        if (hasCycleUtil(nodeId)) return true;
     }
     return false;
 };

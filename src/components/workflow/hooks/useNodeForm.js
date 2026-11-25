@@ -5,19 +5,44 @@ export function useNodeForm(nodeId) {
 
   const updateField = (field, value) => {
     setNodes((nds) =>
-      nds.map((n) =>
-        n.id === nodeId
-          ? {
-              ...n,
-              data: {
-                ...n.data,
-                [field]: value,
-              },
-            }
-          : n
-      )
+      nds.map((n) => {
+        if (n.id === nodeId) {
+          if (n.data) {
+            n.data[field] = value;
+          }
+          return {
+            ...n,
+            data: {
+              ...n.data,
+              [field]: value,
+            },
+          };
+        }
+        return n;
+      })
     );
   };
 
-  return { updateField };
+  const updateFields = (fields) => {
+    if (!fields || typeof fields !== "object") return;
+    setNodes((nds) =>
+      nds.map((n) => {
+        if (n.id === nodeId) {
+          if (n.data) {
+            Object.assign(n.data, fields);
+          }
+          return {
+            ...n,
+            data: {
+              ...n.data,
+              ...fields,
+            },
+          };
+        }
+        return n;
+      })
+    );
+  };
+
+  return { updateField, updateFields };
 }

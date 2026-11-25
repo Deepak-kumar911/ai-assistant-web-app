@@ -4,22 +4,26 @@ import { toast } from "react-toastify";
 import { useSelector } from "react-redux";
 
 const ConnectInstagram = () => {
-  const [loading, setLoading] = useState(false)
-  const { details: integrationDetails } = useSelector(state => state?.integration)
+  const [loading, setLoading] = useState(false);
+  const { details: integrationDetails } = useSelector((state) => state?.integration || {});
+  const { details: agentDetails } = useSelector((state) => state?.ai_agent || {});
 
   const handleConnect = async () => {
-    setLoading(true)
+    setLoading(true);
     try {
-      const res = await connectInstagramApi()
-      if (res?.status == 200 && res?.data?.url) {
+      const res = await connectInstagramApi({
+        platformId: integrationDetails?._id,
+        agentId: agentDetails?._id,
+      });
+      if (res?.status === 200 && res?.data?.url) {
         window.location.href = res?.data?.url;
       }
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Something went wrong!');
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
   return (
     <button
       onClick={handleConnect}

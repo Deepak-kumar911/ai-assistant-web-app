@@ -112,6 +112,7 @@ export default function IntegrationLayout() {
                             fixedAgentId={resolvedAgentId}
                             hidePlatformFilter={true}
                             hideAgentFilter={true}
+                            workflowMode={item.workflowMode}
                           />
                         ) : (
                           <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10">
