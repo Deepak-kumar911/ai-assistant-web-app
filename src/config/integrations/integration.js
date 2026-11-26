@@ -20,8 +20,10 @@ import TaskResponseCenter from "../../pages/tasks/TaskResponseCenter";
 import InstagramAuth from "../../pages/integrations/instagram/InstagramAuth";
 import InstagramPublisher from "../../pages/integrations/instagram/publish/InstagramPublisher";
 import PostScheduler from "../../pages/integrations/instagram/PostScheduler";
+import CommentWorkflow from "../../pages/integrations/instagram/CommentWorkflow";
 import WorkflowSetup from "../../pages/integrations/instagram/WorkflowSetup";
 import InstagramInsightsDashboard from "../../pages/integrations/instagram/InstagramInsightsDashboard";
+import InstagramInboxTab from "../../pages/integrations/instagram/InstagramInboxTab";
 
 export const integrationConfigs = {
   instagram: {
@@ -29,15 +31,16 @@ export const integrationConfigs = {
     sidebar: [
       { path: "overview", isSidebar: true, label: "Overview", icon: FiHome, iconSize: 18, component: InstagramOverView },
       { path: "post-scheduler", isSidebar: true, label: "Post Scheduler", icon: FiCalendar, iconSize: 18, component: PostScheduler, workflowMode: "post-scheduler" },
-      { path: "comments-workflows", isSidebar: true, label: "Comment Workflow", icon: FiZap, iconSize: 18, component: WorkflowSetup, workflowMode: "comment-workflow" },
+      { path: "comments-workflows", isSidebar: true, label: "Comment Workflow", icon: FiZap, iconSize: 18, component: CommentWorkflow, workflowMode: "comment-workflow" },
+      { path: "inbox", isSidebar: true, label: "Inbox", icon: FiInbox, iconSize: 18, component: InstagramInboxTab },
+      { path: "insights", isSidebar: true, label: "Insights", icon: FiBarChart2, iconSize: 18, component: InstagramInsightsDashboard },
 
       // Non-sidebar sub-routes and backward-compatible aliases
       { path: "smart-post-scheduler", isSidebar: false, label: "Post Scheduler", component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "scheduled-queue", isSidebar: false, label: "Scheduled Posts Queue", icon: FiClock, iconSize: 18, component: PostScheduler },
       { path: "analytics", isSidebar: false, label: "Insights & Performance", icon: FiBarChart2, iconSize: 18, component: InstagramInsightsDashboard },
-      { path: "workflows", isSidebar: false, label: "Comments & Workflows", component: WorkflowSetup, workflowMode: "comment-workflow" },
+      { path: "workflows", isSidebar: false, label: "Comments & Workflows", component: CommentWorkflow, workflowMode: "comment-workflow" },
       { path: "scheduler", isSidebar: false, label: "Post Scheduler", component: PostScheduler, workflowMode: "post-scheduler" },
-      { path: "insights", isSidebar: false, label: "Insights & Performance", component: InstagramInsightsDashboard },
       { path: "post-scheduler/new", isSidebar: false, label: "Post Setup", component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "post-scheduler/update", isSidebar: false, label: "Post Setup", component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "permissions", isSidebar: false, label: "Permissions", component: InstagramOverView },

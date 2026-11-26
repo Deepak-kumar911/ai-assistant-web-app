@@ -93,9 +93,9 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
     return effectiveMode === 'comment-workflow'
       ? getInstagramCommentWorkflowTemplate()
       : getInstagramPostSchedulerTemplate({
-          credentialId: resolvedCredId,
-          igUserId: resolvedIgUserId,
-        });
+        credentialId: resolvedCredId,
+        igUserId: resolvedIgUserId,
+      });
   }, [effectiveMode, resolvedCredId, resolvedIgUserId]);
 
   const [workflow, setWorkflow] = useState(null);
@@ -273,12 +273,34 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
       const isCommentMode = effectiveMode === 'comment-workflow';
       const resolvedName = workflowName?.trim() || generateDefaultName(effectiveMode);
 
+      // Extract target post ID if present in nodes (from select-post, instagram publisher, or comment reply)
+      const selectPostNode = liveNodes.find(
+        (n) => n.type === 'selectPost' || n.type === 'trigger.instagram_post_selection'
+      );
+      const igNode = liveNodes.find(
+        (n) => n.type === 'instagram' || n.type === 'action.instagram_publish_post'
+      );
+      const commentNode = liveNodes.find(
+        (n) => n.type === 'commentReply' || n.type === 'trigger.instagram_comment'
+      );
+
+      const extractedPostId =
+        selectPostNode?.data?.selectedPostId ||
+        selectPostNode?.config?.selectedPostId ||
+        igNode?.data?.publishedPostId ||
+        commentNode?.data?.selectedPostId ||
+        commentNode?.config?.postId ||
+        null;
+
       const workflowData = {
         name: resolvedName,
         nodes: liveNodes,
         edges: liveEdges,
         status: targetStatus,
         type: isCommentMode ? 'instagram-comment' : 'instagram-post',
+        workflowPlatform: 'instagram',
+        workflowType: isCommentMode ? 'comment-workflow' : 'post-scheduler',
+        targetEntityId: extractedPostId,
         updatedAt: new Date().toISOString(),
       };
 
@@ -408,39 +430,37 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
 
               {/* Status Indicator Chip */}
               <div
-                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide uppercase border flex items-center gap-1.5 ${
-                  workflowStatus === 'completed'
-                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                    : workflowStatus === 'running'
+                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide uppercase border flex items-center gap-1.5 ${workflowStatus === 'completed'
+                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                  : workflowStatus === 'running'
                     ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
                     : workflowStatus === 'scheduled' || workflowStatus === 'active'
-                    ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
-                    : workflowStatus === 'failed'
-                    ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                    : workflowStatus === 'paused'
-                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                    : 'bg-slate-500/15 text-slate-300 border-slate-500/30'
-                }`}
+                      ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                      : workflowStatus === 'failed'
+                        ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                        : workflowStatus === 'paused'
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                          : 'bg-slate-500/15 text-slate-300 border-slate-500/30'
+                  }`}
               >
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    workflowStatus === 'running'
-                      ? 'bg-amber-400 animate-ping'
-                      : workflowStatus === 'completed'
+                  className={`w-1.5 h-1.5 rounded-full ${workflowStatus === 'running'
+                    ? 'bg-amber-400 animate-ping'
+                    : workflowStatus === 'completed'
                       ? 'bg-emerald-400'
                       : workflowStatus === 'scheduled' || workflowStatus === 'active'
-                      ? 'bg-cyan-400 animate-pulse'
-                      : workflowStatus === 'failed'
-                      ? 'bg-rose-400'
-                      : 'bg-slate-400'
-                  }`}
+                        ? 'bg-cyan-400 animate-pulse'
+                        : workflowStatus === 'failed'
+                          ? 'bg-rose-400'
+                          : 'bg-slate-400'
+                    }`}
                 />
                 <span>
                   {effectiveMode === 'comment-workflow' && workflowStatus === 'active'
                     ? 'Active (Listening)'
                     : workflowStatus === 'active'
-                    ? 'Active / Scheduled'
-                    : workflowStatus}
+                      ? 'Active / Scheduled'
+                      : workflowStatus}
                 </span>
               </div>
 
@@ -517,33 +537,30 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
                     <button
                       type="button"
                       onClick={() => handleStatusChange('draft')}
-                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                        workflowStatus === 'draft'
-                          ? 'bg-slate-500/20 text-white border border-slate-500/40'
-                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${workflowStatus === 'draft'
+                        ? 'bg-slate-500/20 text-white border border-slate-500/40'
+                        : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                        }`}
                     >
                       Draft
                     </button>
                     <button
                       type="button"
                       onClick={() => handleStatusChange('active')}
-                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                        workflowStatus === 'active'
-                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${workflowStatus === 'active'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                        }`}
                     >
                       Active
                     </button>
                     <button
                       type="button"
                       onClick={() => handleStatusChange('paused')}
-                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${
-                        workflowStatus === 'paused'
-                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-all cursor-pointer ${workflowStatus === 'paused'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.04]'
+                        }`}
                     >
                       Paused
                     </button>
