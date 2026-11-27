@@ -1,50 +1,51 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useSelector } from "react-redux";
 import {
   FiInstagram,
   FiTrendingUp,
   FiMessageSquare,
   FiUsers,
+  FiUserPlus,
   FiEye,
   FiHeart,
-  FiShare2,
   FiClock,
   FiCheckCircle,
   FiZap,
   FiRefreshCw,
-  FiFilter,
   FiCalendar,
   FiAward,
   FiBarChart2,
   FiActivity,
+  FiShield,
+  FiExternalLink,
+  FiArrowRight,
+  FiInbox,
+  FiNavigation,
 } from "react-icons/fi";
 import { motion } from "framer-motion";
-import { getInstagramInsightsApi } from "../../../api/integration/instagramIntegrationApi";
-import { getApiWithToken } from "../../../api/apiInterface";
+import {
+  getInstagramInsightsApi,
+  connectInstagramApi,
+} from "../../../api/integration/instagramIntegrationApi";
 
 export default function InstagramInsightsDashboard() {
+  const navigate = useNavigate();
+  const { platformId } = useParams();
+  const integrationDetails = useSelector((state) => state?.integration?.details);
+  const agentDetails = useSelector((state) => state?.ai_agent?.details);
+
   const [insights, setInsights] = useState(null);
-  const [agents, setAgents] = useState([]);
-  const [selectedAgent, setSelectedAgent] = useState("all");
   const [timeRange, setTimeRange] = useState("7d");
   const [loading, setLoading] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
 
-  // Load active agents
-  useEffect(() => {
-    getApiWithToken("ai-agent/all")
-      .then((res) => {
-        if (res.data?.data) {
-          setAgents(res.data.data);
-        }
-      })
-      .catch((err) => console.error("Failed to load agents", err));
-  }, []);
-
-  // Fetch insights from backend
+  // Fetch insights from backend scoped to platform's AI agent
   const fetchInsights = useCallback(async () => {
     setLoading(true);
     try {
-      const agentParam = selectedAgent !== "all" ? selectedAgent : "";
-      const res = await getInstagramInsightsApi(agentParam);
+      const agentId = agentDetails?._id || "";
+      const res = await getInstagramInsightsApi(agentId, timeRange);
       if (res.data?.success) {
         setInsights(res.data.data);
       }
@@ -53,11 +54,29 @@ export default function InstagramInsightsDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [selectedAgent]);
+  }, [timeRange, agentDetails?._id]);
 
   useEffect(() => {
     fetchInsights();
   }, [fetchInsights]);
+
+  // Handle reconnect or reauthorize
+  const handleReconnect = async () => {
+    setReconnecting(true);
+    try {
+      const res = await connectInstagramApi({
+        platformId: integrationDetails?._id || platformId || "instagram",
+        agentId: agentDetails?._id,
+      });
+      if (res?.status === 200 && res?.data?.url) {
+        window.location.href = res.data.url;
+      }
+    } catch (error) {
+      console.error("Failed to connect/reconnect Instagram:", error);
+    } finally {
+      setReconnecting(false);
+    }
+  };
 
   const automation = insights?.automationImpact || {
     dmsHandled: 0,
@@ -65,27 +84,35 @@ export default function InstagramInsightsDashboard() {
     leadsCaptured: 0,
     leadsBreakdown: { forms: 0, bookings: 0 },
     responseRate: 100,
-    averageResponseTimeSec: 1.8,
+    averageResponseTimeSec: 1.5,
     timeSavedHours: 0,
-    activeAutomations: 4,
+    activeAutomations: 0,
   };
 
   const account = insights?.accountOverview || {
-    followersCount: 12450,
-    followersGrowthRate: "+4.8%",
-    reach: 48200,
-    reachGrowthRate: "+12.3%",
-    impressions: 112500,
-    impressionsGrowthRate: "+15.1%",
-    profileViews: 3840,
-    profileViewsGrowthRate: "+8.2%",
-    engagementRate: "5.4%",
+    followersCount: 0,
+    followsCount: 0,
+    mediaCount: 0,
+    followersGrowthRate: "0%",
+    reach: 0,
+    reachGrowthRate: "0%",
+    impressions: 0,
+    impressionsGrowthRate: "0%",
+    profileViews: 0,
+    profileViewsGrowthRate: "0%",
+    engagementRate: "0.0%",
+    username: "",
+    name: "",
+    profilePictureUrl: "",
+    accountType: "Business Account",
+    isConnected: false,
+    tokenExpiresInDays: null,
   };
 
   const posts = insights?.postAnalytics || {
-    totalPosts: 42,
-    totalLikes: 14820,
-    totalComments: 3120,
+    totalPosts: 0,
+    totalLikes: 0,
+    totalComments: 0,
     topPerformingPosts: [],
   };
 
@@ -94,82 +121,339 @@ export default function InstagramInsightsDashboard() {
     automationTrend: [],
   };
 
+  const targetPlatformId = platformId || "instagram";
+  const displayUsername = account.username || "instagram_user";
+  const profileUrl = `https://www.instagram.com/${displayUsername}/`;
+
+  // Format token expiry label
+  const tokenExpiryText = account.isConnected
+    ? account.tokenExpiresInDays !== null && account.tokenExpiresInDays !== undefined
+      ? account.tokenExpiresInDays <= 0
+        ? "Access token expired — please reconnect"
+        : `Access token valid for next ${account.tokenExpiresInDays} day${account.tokenExpiresInDays === 1 ? "" : "s"}`
+      : "Connected • Token active"
+    : "Not Connected";
+
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div className="w-full min-h-[calc(100vh-4.25rem)] bg-[#080C14] text-[#F8FAFC] p-4 sm:p-6 lg:p-8 space-y-6">
+      {/* SECTION 1: HEADER & FILTER CONTROLS */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-2 border-b border-white/10">
         <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-pink-500/20">
-            <FiInstagram size={22} />
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-pink-500/20 shrink-0">
+            <FiInstagram size={24} />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-              Instagram Analytics & Insights
-            </h1>
-            <p className="text-xs text-gray-400">
-              Real-time account performance, post engagement, and AI automation ROI metrics
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                Instagram Overview & Insights
+              </h1>
+              {account.isConnected && (
+                <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  Connected
+                </span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm text-[#94A3B8]">
+              Live performance overview, audience reach, content engagement, and automated assistant results
             </p>
           </div>
         </div>
 
         {/* Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Agent Filter */}
-          <select
-            value={selectedAgent}
-            onChange={(e) => setSelectedAgent(e.target.value)}
-            className="px-3 py-2 bg-[#13131A] border border-white/10 rounded-xl text-xs text-gray-200 focus:outline-none focus:border-pink-500/50 transition-colors"
-          >
-            <option value="all">All AI Agents</option>
-            {agents.map((agent) => (
-              <option key={agent._id} value={agent._id}>
-                {agent.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Time Range */}
-          <select
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value)}
-            className="px-3 py-2 bg-[#13131A] border border-white/10 rounded-xl text-xs text-gray-200 focus:outline-none focus:border-pink-500/50 transition-colors"
-          >
-            <option value="7d">Last 7 Days</option>
-            <option value="30d">Last 30 Days</option>
-            <option value="90d">Last 90 Days</option>
-          </select>
+        <div className="flex items-center gap-2.5 self-start md:self-auto">
+          {/* Time Range Filter (Default: Last 7 Days) */}
+          <div className="flex items-center gap-1.5 bg-[#0F172A] border border-white/10 rounded-xl px-2.5 py-1.5">
+            <FiCalendar className="w-3.5 h-3.5 text-gray-400" />
+            <select
+              value={timeRange}
+              onChange={(e) => setTimeRange(e.target.value)}
+              className="bg-transparent border-none text-xs text-gray-200 focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="today" className="bg-[#0F172A] text-white">Today</option>
+              <option value="yesterday" className="bg-[#0F172A] text-white">Yesterday</option>
+              <option value="7d" className="bg-[#0F172A] text-white">Last 7 Days (Default)</option>
+              <option value="30d" className="bg-[#0F172A] text-white">Last 30 Days</option>
+              <option value="90d" className="bg-[#0F172A] text-white">Last 90 Days</option>
+            </select>
+          </div>
 
           {/* Refresh Button */}
           <button
             onClick={fetchInsights}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 text-xs font-medium border border-white/10 transition-colors"
+            className="p-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-gray-300 text-xs font-medium border border-white/10 transition-colors cursor-pointer"
+            title="Refresh live metrics"
           >
             <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-pink-400" : ""}`} />
-            <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* SECTION 1: AI AUTOMATION IMPACT (Hero Cards) */}
+      {/* SECTION 2: CONNECTED ACCOUNT CARD */}
+      <div className="p-5 rounded-2xl bg-[#0F172A]/90 border border-white/10 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          {/* Profile Image / Avatar with external link */}
+          <a
+            href={profileUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="relative block group cursor-pointer shrink-0"
+            title={`Open @${displayUsername} on Instagram`}
+          >
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 p-0.5 transition-transform group-hover:scale-105 shadow-md shadow-pink-500/10">
+              {account.profilePictureUrl ? (
+                <img
+                  src={account.profilePictureUrl}
+                  alt={displayUsername}
+                  className="w-full h-full object-cover rounded-[14px]"
+                />
+              ) : (
+                <div className="w-full h-full bg-[#080C14] rounded-[14px] flex items-center justify-center text-pink-400 font-bold text-lg">
+                  {(account.name || displayUsername).charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+            {account.isConnected && (
+              <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#0F172A]" />
+            )}
+          </a>
+
+          <div>
+            <div className="flex items-center gap-2">
+              <a
+                href={profileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-base font-bold text-white hover:text-pink-400 transition-colors flex items-center gap-1.5 group"
+              >
+                <span>@{displayUsername}</span>
+                <FiExternalLink className="w-3.5 h-3.5 text-[#94A3B8] group-hover:text-pink-400 transition-colors" />
+              </a>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-pink-500/15 text-pink-400 border border-pink-500/30">
+                {account.accountType || "Business Account"}
+              </span>
+            </div>
+            <p className="text-xs text-[#94A3B8] mt-1 flex items-center gap-2">
+              <FiShield className={`w-3.5 h-3.5 ${account.tokenExpiresInDays && account.tokenExpiresInDays <= 7 ? "text-amber-400" : "text-emerald-400"}`} />
+              <span>
+                {account.name ? `${account.name} • ` : ""}
+                {tokenExpiryText}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* Reconnect / Reauthorize Action */}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleReconnect}
+            disabled={reconnecting}
+            className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs text-[#E2E8F0] font-semibold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <FiRefreshCw className={`w-3.5 h-3.5 text-pink-400 ${reconnecting ? "animate-spin" : ""}`} />
+            <span>{reconnecting ? "Reconnecting..." : "Reconnect / Switch Account"}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* SECTION 3: QUICK ACCESS / FEATURE HUB (Dedicated Section) */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <FiNavigation className="text-cyan-400 w-4 h-4" />
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+            Quick Access & Management
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Card 1: Post Scheduler */}
+          <div
+            onClick={() => navigate(`/ai-agent/integration/${targetPlatformId}/instagram/post-scheduler`)}
+            className="p-5 rounded-2xl bg-gradient-to-b from-[#0F172A] to-[#0A101D] border border-cyan-500/20 hover:border-cyan-500/50 hover:bg-[#0F172A] transition-all cursor-pointer group shadow-lg flex flex-col justify-between space-y-4"
+          >
+            <div className="flex items-start justify-between">
+              <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center border border-cyan-500/30 group-hover:scale-105 transition-transform">
+                <FiCalendar size={20} />
+              </div>
+              <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                Publishing
+              </span>
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white group-hover:text-cyan-300 transition-colors">
+                Post Scheduler
+              </h3>
+              <p className="text-xs text-[#94A3B8] mt-1 line-clamp-2 leading-relaxed">
+                Create, plan, and automatically publish posts, carousels, and reels to your Instagram feed.
+              </p>
+            </div>
+            <div className="pt-2 border-t border-white/5 flex items-center justify-between text-xs font-semibold text-cyan-400 group-hover:text-cyan-300">
+              <span>Open Scheduler</span>
+              <FiArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </div>
+
+          {/* Card 2: Comment Automations */}
+          <div
+            onClick={() => navigate(`/ai-agent/integration/${targetPlatformId}/instagram/comments-workflows`)}
+            className="p-5 rounded-2xl bg-gradient-to-b from-[#0F172A] to-[#0A101D] border border-pink-500/20 hover:border-pink-500/50 hover:bg-[#0F172A] transition-all cursor-pointer group shadow-lg flex flex-col justify-between space-y-4"
+          >
+            <div className="flex items-start justify-between">
+              <div className="w-10 h-10 rounded-xl bg-pink-500/15 text-pink-400 flex items-center justify-center border border-pink-500/30 group-hover:scale-105 transition-transform">
+                <FiZap size={20} />
+              </div>
+              <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-pink-500/10 text-pink-400 border border-pink-500/20">
+                Auto-Replies
+              </span>
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white group-hover:text-pink-300 transition-colors">
+                Comment Automations
+              </h3>
+              <p className="text-xs text-[#94A3B8] mt-1 line-clamp-2 leading-relaxed">
+                Set up instant AI auto-replies to comments and trigger automated DM outreach workflows.
+              </p>
+            </div>
+            <div className="pt-2 border-t border-white/5 flex items-center justify-between text-xs font-semibold text-pink-400 group-hover:text-pink-300">
+              <span>Manage Workflows</span>
+              <FiArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </div>
+
+          {/* Card 3: Instagram Direct Inbox */}
+          <div
+            onClick={() => navigate(`/ai-agent/integration/${targetPlatformId}/instagram/inbox`)}
+            className="p-5 rounded-2xl bg-gradient-to-b from-[#0F172A] to-[#0A101D] border border-violet-500/20 hover:border-violet-500/50 hover:bg-[#0F172A] transition-all cursor-pointer group shadow-lg flex flex-col justify-between space-y-4"
+          >
+            <div className="flex items-start justify-between">
+              <div className="w-10 h-10 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center border border-violet-500/30 group-hover:scale-105 transition-transform">
+                <FiInbox size={20} />
+              </div>
+              <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-400 border border-violet-500/20">
+                Direct Chat
+              </span>
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white group-hover:text-violet-300 transition-colors">
+                Instagram Direct Inbox
+              </h3>
+              <p className="text-xs text-[#94A3B8] mt-1 line-clamp-2 leading-relaxed">
+                View, search, and manage customer chats and incoming direct messages in one convenient place.
+              </p>
+            </div>
+            <div className="pt-2 border-t border-white/5 flex items-center justify-between text-xs font-semibold text-violet-400 group-hover:text-violet-300">
+              <span>Open Inbox</span>
+              <FiArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 4: AUDIENCE & REACH METRICS (5 Cards) */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <FiTrendingUp className="text-pink-400 w-4 h-4" />
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+            Audience & Growth Metrics
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          {/* Followers */}
+          <div className="p-4 rounded-xl bg-[#0F172A]/80 border border-white/10 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#94A3B8] font-medium">Followers</span>
+              <div className="w-7 h-7 rounded-lg bg-pink-500/10 text-pink-400 flex items-center justify-center">
+                <FiUsers size={14} />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-white mt-2">
+              {Number(account.followersCount || 0).toLocaleString()}
+            </div>
+            <p className="text-[11px] text-[#64748B] mt-1">Total account followers</p>
+          </div>
+
+          {/* Following Card */}
+          <div className="p-4 rounded-xl bg-[#0F172A]/80 border border-white/10 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#94A3B8] font-medium">Following</span>
+              <div className="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-400 flex items-center justify-center">
+                <FiUserPlus size={14} />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-white mt-2">
+              {Number(account.followsCount || 0).toLocaleString()}
+            </div>
+            <p className="text-[11px] text-[#64748B] mt-1">Accounts you follow</p>
+          </div>
+
+          {/* Accounts Reached */}
+          <div className="p-4 rounded-xl bg-[#0F172A]/80 border border-white/10 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#94A3B8] font-medium">People Reached</span>
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+                <FiTrendingUp size={14} />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-white mt-2">
+              {Number(account.reach || 0).toLocaleString()}
+            </div>
+            <p className="text-[11px] text-[#64748B] mt-1">Unique accounts that viewed content</p>
+          </div>
+
+          {/* Total Impressions / Views */}
+          <div className="p-4 rounded-xl bg-[#0F172A]/80 border border-white/10 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#94A3B8] font-medium">Content Impressions</span>
+              <div className="w-7 h-7 rounded-lg bg-cyan-500/10 text-cyan-400 flex items-center justify-center">
+                <FiEye size={14} />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-white mt-2">
+              {Number(account.impressions || 0) > 1000
+                ? `${(Number(account.impressions) / 1000).toFixed(1)}k`
+                : Number(account.impressions || 0).toLocaleString()}
+            </div>
+            <p className="text-[11px] text-[#64748B] mt-1">Total views across posts & reels</p>
+          </div>
+
+          {/* Avg Engagement Rate */}
+          <div className="p-4 rounded-xl bg-[#0F172A]/80 border border-white/10 flex flex-col justify-between col-span-2 sm:col-span-1">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#94A3B8] font-medium">Engagement Rate</span>
+              <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
+                <FiAward size={14} />
+              </div>
+            </div>
+            <div className="text-2xl font-black text-pink-400 mt-2">
+              {account.engagementRate || "0.0%"}
+            </div>
+            <p className="text-[11px] text-[#64748B] mt-1">Interactions compared to followers</p>
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 5: AUTOMATED ASSISTANT ACTIVITY (4 Cards) */}
       <div>
         <div className="flex items-center gap-2 mb-3">
           <FiZap className="text-amber-400 w-4 h-4" />
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-300">
-            AI Automation Impact & ROI
+          <h2 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+            Automated Assistant Activity
           </h2>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* DMs Handled */}
+          {/* Direct Messages Handled */}
           <motion.div
             whileHover={{ y: -2 }}
-            className="p-5 rounded-2xl bg-[#13131A] border border-pink-500/20 shadow-xl relative overflow-hidden group"
+            className="p-5 rounded-2xl bg-[#0F172A]/80 border border-pink-500/20 shadow-xl relative overflow-hidden group"
           >
             <div className="absolute top-0 right-0 w-28 h-28 bg-pink-500/10 rounded-full blur-2xl group-hover:bg-pink-500/20 transition-all" />
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Instagram DMs Handled
+                Direct Messages Handled
               </span>
               <div className="w-8 h-8 rounded-lg bg-pink-500/10 text-pink-400 flex items-center justify-center">
                 <FiMessageSquare size={16} />
@@ -181,19 +465,19 @@ export default function InstagramInsightsDashboard() {
             </div>
             <div className="mt-2 text-xs text-gray-400 flex items-center justify-between">
               <span>Conversations: {automation.totalConversations}</span>
-              <span className="text-emerald-400 font-medium">100% automated</span>
+              <span className="text-emerald-400 font-medium">100% active</span>
             </div>
           </motion.div>
 
           {/* Leads Captured */}
           <motion.div
             whileHover={{ y: -2 }}
-            className="p-5 rounded-2xl bg-[#13131A] border border-violet-500/20 shadow-xl relative overflow-hidden group"
+            className="p-5 rounded-2xl bg-[#0F172A]/80 border border-violet-500/20 shadow-xl relative overflow-hidden group"
           >
             <div className="absolute top-0 right-0 w-28 h-28 bg-violet-500/10 rounded-full blur-2xl group-hover:bg-violet-500/20 transition-all" />
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Leads & Bookings Captured
+                Leads & Signups Captured
               </span>
               <div className="w-8 h-8 rounded-lg bg-violet-500/10 text-violet-400 flex items-center justify-center">
                 <FiAward size={16} />
@@ -213,7 +497,7 @@ export default function InstagramInsightsDashboard() {
           {/* Response Speed & Rate */}
           <motion.div
             whileHover={{ y: -2 }}
-            className="p-5 rounded-2xl bg-[#13131A] border border-cyan-500/20 shadow-xl relative overflow-hidden group"
+            className="p-5 rounded-2xl bg-[#0F172A]/80 border border-cyan-500/20 shadow-xl relative overflow-hidden group"
           >
             <div className="absolute top-0 right-0 w-28 h-28 bg-cyan-500/10 rounded-full blur-2xl group-hover:bg-cyan-500/20 transition-all" />
             <div className="flex items-center justify-between">
@@ -230,19 +514,19 @@ export default function InstagramInsightsDashboard() {
             </div>
             <div className="mt-2 text-xs text-gray-400 flex items-center justify-between">
               <span>Avg Speed: ~{automation.averageResponseTimeSec}s</span>
-              <span className="text-cyan-400 font-medium">24/7 active</span>
+              <span className="text-cyan-400 font-medium">24/7 online</span>
             </div>
           </motion.div>
 
-          {/* Time Saved */}
+          {/* Time & Effort Saved */}
           <motion.div
             whileHover={{ y: -2 }}
-            className="p-5 rounded-2xl bg-[#13131A] border border-emerald-500/20 shadow-xl relative overflow-hidden group"
+            className="p-5 rounded-2xl bg-[#0F172A]/80 border border-emerald-500/20 shadow-xl relative overflow-hidden group"
           >
             <div className="absolute top-0 right-0 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl group-hover:bg-emerald-500/20 transition-all" />
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">
-                Operator Time Saved
+                Time & Effort Saved
               </span>
               <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
                 <FiClock size={16} />
@@ -250,107 +534,47 @@ export default function InstagramInsightsDashboard() {
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-3xl font-bold text-emerald-400">{automation.timeSavedHours}h</span>
-              <span className="text-xs text-gray-400 font-medium">this period</span>
+              <span className="text-xs text-gray-400 font-medium">saved</span>
             </div>
-            <div className="mt-2 text-xs text-gray-400">
-              Equivalent to ~${Math.round(automation.timeSavedHours * 35)} in manual labor
+            <div className="mt-2 text-xs text-gray-400 flex items-center justify-between">
+              <span>Active Workflows: {automation.activeAutomations}</span>
+              <span className="text-emerald-400 font-medium">Time saving</span>
             </div>
           </motion.div>
         </div>
       </div>
 
-      {/* SECTION 2: ACCOUNT OVERVIEW METRICS */}
-      <div>
-        <div className="flex items-center gap-2 mb-3">
-          <FiTrendingUp className="text-pink-400 w-4 h-4" />
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-300">
-            Account Reach & Growth Overview
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-[#13131A] border border-white/5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400">Followers</span>
-              <span className="text-xs font-semibold text-emerald-400">{account.followersGrowthRate}</span>
-            </div>
-            <div className="text-2xl font-bold text-white mt-1.5">
-              {Number(account.followersCount).toLocaleString()}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#13131A] border border-white/5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400">Accounts Reached</span>
-              <span className="text-xs font-semibold text-emerald-400">{account.reachGrowthRate}</span>
-            </div>
-            <div className="text-2xl font-bold text-white mt-1.5">
-              {Number(account.reach).toLocaleString()}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#13131A] border border-white/5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400">Total Impressions</span>
-              <span className="text-xs font-semibold text-emerald-400">{account.impressionsGrowthRate}</span>
-            </div>
-            <div className="text-2xl font-bold text-white mt-1.5">
-              {Number(account.impressions) > 1000 ? `${(Number(account.impressions) / 1000).toFixed(1)}k` : account.impressions}
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#13131A] border border-white/5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400">Avg Engagement Rate</span>
-              <span className="text-xs font-semibold text-pink-400">Active</span>
-            </div>
-            <div className="text-2xl font-bold text-white mt-1.5">
-              {account.engagementRate}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 3: VISUAL TIMESERIES & CHARTS */}
+      {/* SECTION 6: PERFORMANCE TRENDS & CHARTS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Reach & Impressions Trend */}
-        <div className="p-5 rounded-2xl bg-[#13131A] border border-white/5 shadow-xl space-y-4">
+        {/* Reach Trend */}
+        <div className="p-5 rounded-2xl bg-[#0F172A]/80 border border-white/10 shadow-xl space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <FiBarChart2 className="text-pink-400" />
-                <span>Audience Reach & Impressions</span>
+                <span>Audience Reach Over Time</span>
               </h3>
-              <p className="text-xs text-gray-400">Daily breakdown over the selected period</p>
+              <p className="text-xs text-gray-400">Daily unique accounts seeing your posts and stories</p>
             </div>
             <div className="flex items-center gap-3 text-xs">
-              <span className="flex items-center gap-1 text-pink-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-pink-500" /> Reach
-              </span>
-              <span className="flex items-center gap-1 text-violet-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-violet-500" /> Impressions
+              <span className="flex items-center gap-1 text-pink-400 font-medium">
+                <span className="w-2.5 h-2.5 rounded-full bg-pink-500" /> People Reached
               </span>
             </div>
           </div>
 
-          {/* Visual CSS Bar Chart */}
+          {/* Visual Bar Chart */}
           <div className="h-48 pt-6 flex items-end justify-between gap-2 border-b border-white/5 pb-2">
             {timeseries.reachTrend?.map((item, idx) => {
-              const reachHeight = Math.min(100, Math.max(15, (item.reach / 10000) * 100));
-              const impHeight = Math.min(100, Math.max(20, (item.impressions / 25000) * 100));
+              const reachHeight = Math.min(100, Math.max(8, item.reach * 12));
 
               return (
                 <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
                   <div className="w-full flex items-end justify-center gap-1 h-full">
                     <div
                       style={{ height: `${reachHeight}%` }}
-                      className="w-1/2 bg-gradient-to-t from-pink-600 to-pink-400 rounded-t-md transition-all group-hover:brightness-125"
-                      title={`Reach: ${item.reach}`}
-                    />
-                    <div
-                      style={{ height: `${impHeight}%` }}
-                      className="w-1/2 bg-gradient-to-t from-violet-600 to-violet-400 rounded-t-md transition-all group-hover:brightness-125"
-                      title={`Impressions: ${item.impressions}`}
+                      className="w-full bg-gradient-to-t from-pink-600 to-pink-400 rounded-t-md transition-all group-hover:brightness-125"
+                      title={`Reach on ${item.date}: ${item.reach}`}
                     />
                   </div>
                   <span className="text-[10px] text-gray-500 truncate mt-1">{item.date}</span>
@@ -360,31 +584,31 @@ export default function InstagramInsightsDashboard() {
           </div>
         </div>
 
-        {/* AI Automation Volume Trend */}
-        <div className="p-5 rounded-2xl bg-[#13131A] border border-white/5 shadow-xl space-y-4">
+        {/* Automation Trend */}
+        <div className="p-5 rounded-2xl bg-[#0F172A]/80 border border-white/10 shadow-xl space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <FiActivity className="text-cyan-400" />
-                <span>AI Automation Activity</span>
+                <span>Automated Activity Over Time</span>
               </h3>
-              <p className="text-xs text-gray-400">Automated DMs handled vs leads captured</p>
+              <p className="text-xs text-gray-400">Direct message conversations and leads captured</p>
             </div>
             <div className="flex items-center gap-3 text-xs">
-              <span className="flex items-center gap-1 text-cyan-400">
+              <span className="flex items-center gap-1 text-cyan-400 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" /> DMs
               </span>
-              <span className="flex items-center gap-1 text-emerald-400">
+              <span className="flex items-center gap-1 text-emerald-400 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Leads
               </span>
             </div>
           </div>
 
-          {/* Visual CSS Bar Chart */}
+          {/* Visual Bar Chart */}
           <div className="h-48 pt-6 flex items-end justify-between gap-2 border-b border-white/5 pb-2">
             {timeseries.automationTrend?.map((item, idx) => {
-              const dmHeight = Math.min(100, Math.max(20, item.dms * 15));
-              const leadHeight = Math.min(100, Math.max(10, item.leads * 25));
+              const dmHeight = Math.min(100, Math.max(10, item.dms * 12));
+              const leadHeight = Math.min(100, Math.max(10, item.leads * 20));
 
               return (
                 <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
@@ -408,57 +632,98 @@ export default function InstagramInsightsDashboard() {
         </div>
       </div>
 
-      {/* SECTION 4: TOP PERFORMING POSTS & POST ANALYTICS */}
-      <div className="p-5 rounded-2xl bg-[#13131A] border border-white/5 shadow-xl space-y-4">
+      {/* SECTION 7: TOP CONTENT & RECENT POSTS (Click to Open Permalink) */}
+      <div className="p-5 rounded-2xl bg-[#0F172A]/80 border border-white/10 shadow-xl space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FiAward className="text-amber-400 w-4 h-4" />
-            <h3 className="text-sm font-bold text-white">Top Performing Automated Content</h3>
+            <h3 className="text-sm font-bold text-white">Top Content & Recent Posts</h3>
           </div>
-          <span className="text-xs text-gray-400">Total Published Posts: {posts.totalPosts}</span>
+          <span className="text-xs text-gray-400">Total Posts: {posts.totalPosts}</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {posts.topPerformingPosts?.map((post) => (
-            <div
-              key={post.id}
-              className="p-4 rounded-xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-colors flex gap-4"
-            >
-              {/* Media Thumbnail */}
-              <div className="w-20 h-20 rounded-lg overflow-hidden bg-white/5 shrink-0 relative">
-                <img
-                  src={post.mediaUrl}
-                  alt="Post thumbnail"
-                  className="w-full h-full object-cover"
-                />
-              </div>
+        {posts.topPerformingPosts?.length === 0 ? (
+          <div className="py-12 flex flex-col items-center justify-center text-center px-4 bg-white/[0.01] rounded-xl border border-white/5">
+            <FiAward className="w-8 h-8 text-gray-500 mb-2" />
+            <p className="text-sm font-semibold text-gray-300">No Posts Found</p>
+            <p className="text-xs text-gray-500 max-w-sm mt-1">
+              Posts published or synced from Instagram will appear here with live engagement metrics. Click any post to view it on Instagram.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {posts.topPerformingPosts.map((post) => {
+              const likeCount = post.likeCount ?? post.likes ?? 0;
+              const commentCount = post.commentCount ?? post.comments ?? 0;
 
-              {/* Details */}
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div>
-                  <p className="text-xs text-gray-200 line-clamp-2 leading-relaxed">
-                    {post.caption}
-                  </p>
-                </div>
+              return (
+                <div
+                  key={post.id}
+                  onClick={() => post.permalink && window.open(post.permalink, "_blank", "noopener,noreferrer")}
+                  className="p-4 rounded-xl bg-white/[0.02] border border-white/5 hover:border-pink-500/40 hover:bg-white/[0.04] transition-all flex flex-col justify-between space-y-3 cursor-pointer group"
+                  title="Click to view post on Instagram"
+                >
+                  <div className="flex items-start gap-3">
+                    {/* Media Thumbnail */}
+                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-white/5 shrink-0 relative">
+                      {post.mediaUrl ? (
+                        <img
+                          src={post.mediaUrl}
+                          alt="Post thumbnail"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-gray-600 bg-white/[0.02]">
+                          <FiInstagram size={20} />
+                        </div>
+                      )}
+                    </div>
 
-                <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/5 text-xs text-gray-400">
-                  <div className="flex items-center gap-3">
-                    <span className="flex items-center gap-1 text-pink-400">
-                      <FiHeart size={12} /> {post.likeCount}
-                    </span>
-                    <span className="flex items-center gap-1 text-cyan-400">
-                      <FiMessageSquare size={12} /> {post.commentCount}
-                    </span>
+                    {/* Header: Media Type & External Link */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-pink-400 bg-pink-500/10 border border-pink-500/20 px-2 py-0.5 rounded-md">
+                          {post.mediaType || "POST"}
+                        </span>
+                        <FiExternalLink className="w-3.5 h-3.5 text-gray-500 group-hover:text-pink-400 transition-colors" />
+                      </div>
+                      <p className="text-xs text-gray-200 line-clamp-2 mt-1.5 leading-relaxed">
+                        {post.caption || "No caption"}
+                      </p>
+                    </div>
                   </div>
 
-                  <span className="px-2 py-0.5 rounded bg-pink-500/10 text-pink-400 border border-pink-500/20 text-[10px] font-semibold">
-                    {post.engagementRate} ER
-                  </span>
+                  {/* Footer: Likes, Comments, Engagement Rate & Automate action */}
+                  <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs text-gray-400">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center gap-1 text-rose-400 font-medium">
+                        <FiHeart size={12} /> {likeCount}
+                      </span>
+                      <span className="flex items-center gap-1 text-cyan-400 font-medium">
+                        <FiMessageSquare size={12} /> {commentCount}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                      <span className="px-2 py-0.5 rounded bg-pink-500/10 text-pink-400 border border-pink-500/20 text-[10px] font-semibold">
+                        {post.engagementRate || "0.0%"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/ai-agent/integration/${targetPlatformId}/instagram/comments-workflows?workflowId=new`)
+                        }
+                        className="text-[11px] text-pink-400 hover:text-pink-300 font-medium hover:underline cursor-pointer"
+                      >
+                        Create Auto-Reply
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -29,13 +29,13 @@ export const integrationConfigs = {
   instagram: {
     name: "Instagram",
     sidebar: [
-      { path: "overview", isSidebar: true, label: "Overview", icon: FiHome, iconSize: 18, component: InstagramOverView },
+      { path: "insights", isSidebar: true, label: "Insights", icon: FiBarChart2, iconSize: 18, component: InstagramInsightsDashboard },
       { path: "post-scheduler", isSidebar: true, label: "Post Scheduler", icon: FiCalendar, iconSize: 18, component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "comments-workflows", isSidebar: true, label: "Comment Workflow", icon: FiZap, iconSize: 18, component: CommentWorkflow, workflowMode: "comment-workflow" },
       { path: "inbox", isSidebar: true, label: "Inbox", icon: FiInbox, iconSize: 18, component: InstagramInboxTab },
-      { path: "insights", isSidebar: true, label: "Insights", icon: FiBarChart2, iconSize: 18, component: InstagramInsightsDashboard },
 
       // Non-sidebar sub-routes and backward-compatible aliases
+      { path: "overview", isSidebar: false, label: "Insights", component: InstagramInsightsDashboard },
       { path: "smart-post-scheduler", isSidebar: false, label: "Post Scheduler", component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "scheduled-queue", isSidebar: false, label: "Scheduled Posts Queue", icon: FiClock, iconSize: 18, component: PostScheduler },
       { path: "analytics", isSidebar: false, label: "Insights & Performance", icon: FiBarChart2, iconSize: 18, component: InstagramInsightsDashboard },
@@ -43,7 +43,7 @@ export const integrationConfigs = {
       { path: "scheduler", isSidebar: false, label: "Post Scheduler", component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "post-scheduler/new", isSidebar: false, label: "Post Setup", component: PostScheduler, workflowMode: "post-scheduler" },
       { path: "post-scheduler/update", isSidebar: false, label: "Post Setup", component: PostScheduler, workflowMode: "post-scheduler" },
-      { path: "permissions", isSidebar: false, label: "Permissions", component: InstagramOverView },
+      { path: "permissions", isSidebar: false, label: "Permissions", component: InstagramInsightsDashboard },
       { path: "auth/instagram/callback", isSidebar: false, label: "Auth", component: InstagramAuth },
     ],
   },

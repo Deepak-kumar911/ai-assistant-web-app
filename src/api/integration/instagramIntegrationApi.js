@@ -21,6 +21,10 @@ export const publishMediaContainerApi = (payload)=>{
     return  postApiWithToken(`integration/instagram/media/publishMediaContainer`,payload)
 }
 
-export const getInstagramInsightsApi = (agentId = "") => {
-    return getApiWithToken(`integration/instagram/insights${agentId ? `?agentId=${agentId}` : ""}`);
+export const getInstagramInsightsApi = (agentId = "", timeRange = "7d") => {
+    const params = new URLSearchParams();
+    if (agentId && agentId !== "all") params.append("agentId", agentId);
+    if (timeRange) params.append("timeRange", timeRange);
+    const queryString = params.toString();
+    return getApiWithToken(`integration/instagram/insights${queryString ? `?${queryString}` : ""}`);
 }
