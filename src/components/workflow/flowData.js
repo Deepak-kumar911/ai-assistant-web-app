@@ -3,7 +3,12 @@ export const initialNodes = [
     id: "1",
     type: "schedule",
     position: { x: 50, y: 120 },
-    data: { scheduleType: "instant", interval: "one-time", time: "10:00" },
+    data: {
+      scheduleType: "future",
+      interval: "one-time",
+      scheduledDate: new Date(Date.now() + 86400000).toISOString().split("T")[0],
+      scheduledTime: `${String(new Date().getHours()).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}`,
+    },
   },
   {
     id: "2",

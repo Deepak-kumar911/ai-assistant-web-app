@@ -133,7 +133,7 @@ function PostSchedulerListView() {
           const scheduleType =
             scheduleNode?.data?.scheduleType ||
             scheduleNode?.config?.scheduleType ||
-            "instant";
+            "future";
           const scheduledDate =
             scheduleNode?.data?.scheduledDate ||
             scheduleNode?.config?.scheduledDate ||

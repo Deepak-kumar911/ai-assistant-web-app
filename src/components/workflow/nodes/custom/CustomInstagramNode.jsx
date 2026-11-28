@@ -15,6 +15,8 @@ import {
   Plus,
   Lock,
   ExternalLink,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { useNodeForm } from "../../hooks/useNodeForm";
 import NodeBase from "../NodeBase";
@@ -130,10 +132,15 @@ export default function InstagramNode({ id, data, selected }) {
 
       if (isMultiMedia) {
         const existing = Array.isArray(data.media) ? data.media : [];
-        updateField("media", [...existing, ...uploadedList].slice(0, 10));
+        const merged = [...existing, ...uploadedList].slice(0, 10);
+        updateField("media", merged);
+        if (merged.length > 0 && merged[0]?.url) {
+          updateField("mediaUrl", merged[0].url);
+        }
       } else {
         if (uploadedList.length > 0) {
           updateField("media", [uploadedList[0]]);
+          updateField("mediaUrl", uploadedList[0].url);
         }
       }
     } catch (err) {
@@ -150,6 +157,24 @@ export default function InstagramNode({ id, data, selected }) {
     const updated = [...(data.media || [])];
     updated.splice(index, 1);
     updateField("media", updated);
+    if (updated.length > 0 && updated[0]?.url) {
+      updateField("mediaUrl", updated[0].url);
+    } else {
+      updateField("mediaUrl", "");
+    }
+  };
+
+  const handleMoveMedia = (index, direction) => {
+    if (isLocked) return;
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= (data.media || []).length) return;
+    const updated = [...(data.media || [])];
+    const [movedItem] = updated.splice(index, 1);
+    updated.splice(targetIndex, 0, movedItem);
+    updateField("media", updated);
+    if (updated.length > 0 && updated[0]?.url) {
+      updateField("mediaUrl", updated[0].url);
+    }
   };
 
   useEffect(() => {
@@ -314,34 +339,89 @@ export default function InstagramNode({ id, data, selected }) {
 
           {/* Media Thumbnails Row */}
           {Array.isArray(data.media) && data.media.length > 0 && (
-            <div className="media-preview-row">
-              {data.media.map((m, i) => (
-                <div key={i} className="media-thumb group/thumb">
-                  {m.type === "image" ? (
-                    <img src={m.url} alt="media preview" />
-                  ) : (
-                    <video src={m.url} />
-                  )}
-
-                  <span className="absolute bottom-1 left-1 px-1 py-0.2 rounded text-[8px] font-bold bg-black/70 text-white backdrop-blur-sm">
-                    {m.type === "video" ? "VID" : "IMG"}
+            <div className="space-y-1.5 mt-2">
+              {isMultiMedia && data.media.length > 1 && (
+                <div className="flex items-center justify-between text-[11px] text-[#94A3B8] px-0.5">
+                  <span className="text-cyan-400 font-medium flex items-center gap-1">
+                    <Layers className="w-3 h-3" />
+                    Carousel Slides ({data.media.length}/10)
                   </span>
-
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      className="media-remove-btn"
-                      title="Remove media"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRemoveMedia(i);
-                      }}
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  )}
+                  <span className="text-[10px] text-[#64748B]">Use arrows to reorder</span>
                 </div>
-              ))}
+              )}
+              <div className="flex flex-wrap gap-2">
+                {data.media.map((m, i) => (
+                  <div
+                    key={i}
+                    className="relative group/thumb w-16 h-16 rounded-xl overflow-hidden bg-[#080C14] border border-white/10 hover:border-cyan-500/50 transition-all shadow-md"
+                  >
+                    {m.type === "image" ? (
+                      <img src={m.url} alt={`Slide ${i + 1}`} className="w-full h-full object-cover" />
+                    ) : (
+                      <video src={m.url} className="w-full h-full object-cover" />
+                    )}
+
+                    {/* Slide Number Badge */}
+                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-black/80 text-cyan-300 border border-cyan-500/30 backdrop-blur-sm pointer-events-none">
+                      #{i + 1}
+                    </span>
+
+                    {/* Media Type Badge */}
+                    <span className="absolute bottom-1 left-1 px-1 py-0.2 rounded text-[8px] font-bold bg-black/70 text-white/80 backdrop-blur-sm pointer-events-none">
+                      {m.type === "video" ? "VID" : "IMG"}
+                    </span>
+
+                    {!isLocked && (
+                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex flex-col justify-between p-1">
+                        {/* Top controls: Remove button */}
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            className="w-5 h-5 rounded-full bg-red-500/80 hover:bg-red-500 text-white flex items-center justify-center transition-transform hover:scale-110 cursor-pointer"
+                            title="Remove media"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveMedia(i);
+                            }}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        {/* Bottom controls: Move left/right arrows for reordering */}
+                        {isMultiMedia && data.media.length > 1 && (
+                          <div className="flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              disabled={i === 0}
+                              className="w-5 h-5 rounded bg-black/80 hover:bg-cyan-500 text-white flex items-center justify-center transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+                              title="Move slide left"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveMedia(i, -1);
+                              }}
+                            >
+                              <ChevronLeft className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={i === data.media.length - 1}
+                              className="w-5 h-5 rounded bg-black/80 hover:bg-cyan-500 text-white flex items-center justify-center transition-colors disabled:opacity-20 disabled:cursor-not-allowed cursor-pointer"
+                              title="Move slide right"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleMoveMedia(i, 1);
+                              }}
+                            >
+                              <ChevronRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

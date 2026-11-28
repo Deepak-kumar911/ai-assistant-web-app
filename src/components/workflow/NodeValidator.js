@@ -5,7 +5,7 @@ export const validateNode = (node) => {
 
     switch (node.type) {
         case 'schedule': {
-            const scheduleType = node.data.scheduleType || 'instant';
+            const scheduleType = node.data.scheduleType || 'future';
             if (scheduleType === 'future') {
                 const dateVal = node.data.scheduledDate || node.data.date;
                 const timeVal = node.data.scheduledTime || node.data.time;
@@ -15,8 +15,18 @@ export const validateNode = (node) => {
                 if (!timeVal) {
                     errors.push({ nodeId: node.id, field: 'scheduledTime', message: 'Schedule time is required' });
                 }
-                if (dateVal && new Date(dateVal) < new Date(Date.now() - 86400000)) {
-                    errors.push({ nodeId: node.id, field: 'scheduledDate', message: 'Schedule date cannot be in the past' });
+                if (dateVal) {
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    if (dateVal < todayStr) {
+                        errors.push({ nodeId: node.id, field: 'scheduledDate', message: 'Schedule date cannot be in the past' });
+                    } else if (dateVal === todayStr && timeVal) {
+                        const [hours, minutes] = timeVal.split(':').map(Number);
+                        const scheduledDateTime = new Date();
+                        scheduledDateTime.setHours(hours, minutes, 0, 0);
+                        if (scheduledDateTime.getTime() < Date.now() + 4 * 60 * 1000) {
+                            errors.push({ nodeId: node.id, field: 'scheduledTime', message: 'Schedule time for today must be at least 5 minutes in the future' });
+                        }
+                    }
                 }
             }
             break;

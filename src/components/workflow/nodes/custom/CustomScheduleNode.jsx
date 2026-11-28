@@ -1,10 +1,14 @@
+import { useEffect } from "react";
+import { format, addDays } from "date-fns";
 import { Zap, Calendar, Clock, Lock } from "lucide-react";
 import { useNodeForm } from "../../hooks/useNodeForm";
 import NodeBase from "../NodeBase";
+import ModernDateTimePicker from "./ModernDateTimePicker";
 
 export default function ScheduleNode({ id, data, selected }) {
   const { updateField } = useNodeForm(id);
-  const scheduleType = data.scheduleType || "instant";
+  // Default to "future" so the date & time picker is immediately showing
+  const scheduleType = data.scheduleType || "future";
   const isLocked =
     Boolean(data.isWorkflowLocked) ||
     data.workflowStatus === "running" ||
@@ -12,19 +16,82 @@ export default function ScheduleNode({ id, data, selected }) {
     data.workflowStatus === "scheduled" ||
     data.workflowStatus === "paused";
 
+  // Helper to get tomorrow's date string (YYYY-MM-DD)
+  const getTomorrowDateStr = () => {
+    return format(addDays(new Date(), 1), "yyyy-MM-dd");
+  };
+
+  // Helper to get current time string (HH:mm)
+  const getCurrentTimeStr = () => {
+    return format(new Date(), "HH:mm");
+  };
+
+  // Ensure default scheduleType ("future"), tomorrow's date, and current time are initialized on mount
+  useEffect(() => {
+    if (isLocked) return;
+    const tomorrowStr = getTomorrowDateStr();
+    const curTimeStr = getCurrentTimeStr();
+
+    if (!data.scheduleType) {
+      updateField("scheduleType", "future");
+    }
+    if (!data.scheduledDate && !data.date) {
+      updateField("scheduledDate", tomorrowStr);
+      updateField("date", tomorrowStr);
+    }
+    if (!data.scheduledTime && !data.time) {
+      updateField("scheduledTime", curTimeStr);
+      updateField("time", curTimeStr);
+    }
+  }, []);
+
+  // When switching between instant and future
   const handleTypeChange = (type) => {
     if (isLocked) return;
     updateField("scheduleType", type);
-    if (type === "future" && !data.scheduledDate && !data.date) {
-      const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-      updateField("scheduledDate", tomorrow);
-      updateField("date", tomorrow);
-      if (!data.scheduledTime && !data.time) {
-        updateField("scheduledTime", "10:00");
-        updateField("time", "10:00");
-      }
+
+    if (type === "future") {
+      const defaultDate = data.scheduledDate || data.date || getTomorrowDateStr();
+      const defaultTime = data.scheduledTime || data.time || getCurrentTimeStr();
+
+      updateField("scheduledDate", defaultDate);
+      updateField("date", defaultDate);
+      updateField("scheduledTime", defaultTime);
+      updateField("time", defaultTime);
     }
   };
+
+  const handleDateChange = (newDateStr) => {
+    if (isLocked) return;
+    updateField("scheduledDate", newDateStr);
+    updateField("date", newDateStr);
+  };
+
+  const handleTimeChange = (newTimeStr) => {
+    if (isLocked) return;
+    updateField("scheduledTime", newTimeStr);
+    updateField("time", newTimeStr);
+  };
+
+  // Quick preset shortcuts
+  const applyPreset = (presetDays, extraMinutes = 0) => {
+    if (isLocked) return;
+    const now = new Date();
+    let target = addDays(now, presetDays);
+    if (extraMinutes > 0) {
+      target = new Date(now.getTime() + extraMinutes * 60000);
+    }
+    const dStr = format(target, "yyyy-MM-dd");
+    const tStr = format(target, "HH:mm");
+
+    updateField("scheduledDate", dStr);
+    updateField("date", dStr);
+    updateField("scheduledTime", tStr);
+    updateField("time", tStr);
+  };
+
+  const currentDateVal = data.scheduledDate || data.date || getTomorrowDateStr();
+  const currentTimeVal = data.scheduledTime || data.time || getCurrentTimeStr();
 
   return (
     <NodeBase
@@ -35,12 +102,10 @@ export default function ScheduleNode({ id, data, selected }) {
       data={data}
       selected={selected}
       accentColor="cyan"
-      handles={[
-        { id: "schedule", type: "source", offset: 50 },
-      ]}
+      handles={[{ id: "schedule", type: "source", offset: 50 }]}
     >
       <div className="space-y-3">
-        {/* Lock indicator banner when stage is running or completed or scheduled */}
+        {/* Lock indicator banner when stage is running, completed or scheduled */}
         {isLocked && (
           <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300">
             <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -98,33 +163,55 @@ export default function ScheduleNode({ id, data, selected }) {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            <div>
-              <label className="node-label">Date</label>
-              <input
-                type="date"
-                disabled={isLocked}
-                value={data.scheduledDate || data.date || ""}
-                onChange={(e) => {
-                  if (isLocked) return;
-                  updateField("scheduledDate", e.target.value);
-                  updateField("date", e.target.value);
-                }}
-                className={`w-full ${isLocked ? "opacity-60 cursor-not-allowed" : ""}`}
-              />
-            </div>
-            <div>
-              <label className="node-label">Time</label>
-              <input
-                type="time"
-                disabled={isLocked}
-                value={data.scheduledTime || data.time || "10:00"}
-                onChange={(e) => {
-                  if (isLocked) return;
-                  updateField("scheduledTime", e.target.value);
-                  updateField("time", e.target.value);
-                }}
-                className={`w-full ${isLocked ? "opacity-60 cursor-not-allowed" : ""}`}
+          <div className="space-y-2 pt-1">
+            {/* Quick Presets Bar */}
+            {!isLocked && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => applyPreset(1)}
+                  className="px-2 py-0.5 rounded-md bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/20 text-[10px] font-semibold text-cyan-300 whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Tomorrow
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset(2)}
+                  className="px-2 py-0.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[10px] font-medium text-[#94A3B8] hover:text-white whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  In 2 Days
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset(7)}
+                  className="px-2 py-0.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[10px] font-medium text-[#94A3B8] hover:text-white whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  Next Week
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyPreset(0, 60)}
+                  className="px-2 py-0.5 rounded-md bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[10px] font-medium text-[#94A3B8] hover:text-white whitespace-nowrap cursor-pointer transition-colors"
+                >
+                  +1 Hour
+                </button>
+              </div>
+            )}
+
+            {/* Labels and Modern Date & Time Picker */}
+            <div className="space-y-1">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="node-label">Date</label>
+                <label className="node-label">Time</label>
+              </div>
+
+              {/* Ultra-Modern Native Glassmorphic Date Time Picker */}
+              <ModernDateTimePicker
+                dateVal={currentDateVal}
+                timeVal={currentTimeVal}
+                onDateChange={handleDateChange}
+                onTimeChange={handleTimeChange}
+                isLocked={isLocked}
               />
             </div>
           </div>

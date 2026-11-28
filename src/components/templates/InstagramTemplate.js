@@ -18,6 +18,11 @@ export const getInstagramPostSchedulerTemplate = (initialData = {}) => {
   const commentId = genId('comment');
   const dmId = genId('dm');
 
+  const tomorrow = new Date(Date.now() + 86400000);
+  const tomorrowDateStr = tomorrow.toISOString().split('T')[0];
+  const now = new Date();
+  const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
   return {
     nodes: [
       {
@@ -25,10 +30,10 @@ export const getInstagramPostSchedulerTemplate = (initialData = {}) => {
         type: 'schedule',
         position: { x: 50, y: 120 },
         data: {
-          scheduleType: 'instant',
+          scheduleType: 'future',
           interval: 'one-time',
-          scheduledDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-          scheduledTime: '10:00'
+          scheduledDate: tomorrowDateStr,
+          scheduledTime: currentTimeStr,
         }
       },
       {
