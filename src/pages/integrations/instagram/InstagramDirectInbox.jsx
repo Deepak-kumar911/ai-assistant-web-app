@@ -50,7 +50,7 @@ const playNotificationChime = () => {
     gain.connect(ctx.destination);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.35);
-  } catch (e) {
+  } catch {
     // Autoplay policy restriction before user interaction
   }
 };

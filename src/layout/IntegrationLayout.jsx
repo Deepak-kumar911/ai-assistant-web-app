@@ -10,17 +10,15 @@ import { getInstagramStatusApi } from "../api/integration/platformIntegrationApi
 import { setIntegrationDetail } from "../stateManagement/slices/integrationSlice";
 
 export default function IntegrationLayout() {
-  const { theme, sidebarOpen } = useSelector(state => state?.ui)
+  const { sidebarOpen } = useSelector(state => state?.ui)
   const { platformId, platform } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false)
   const dispatch = useDispatch()
+  const integrationDetail = useSelector(state => state?.integration?.details);
 
-  if (!platform || !integrationConfigs[platform]) {
-    return <div className="p-6">Platform not supported</div>;
-  }
-
-  const config = integrationConfigs[platform]
+  const isPlatformSupported = Boolean(platform && integrationConfigs[platform]);
+  const config = platform ? integrationConfigs[platform] : null;
 
   const fetchDetails = async () => {
     setLoading(true);
@@ -49,14 +47,15 @@ export default function IntegrationLayout() {
   };
 
   useEffect(() => {
-    if (platform) {
+    if (isPlatformSupported) {
       fetchDetails();
     }
   }, [platform, platformId]);
 
+  if (!isPlatformSupported) {
+    return <div className="p-6">Platform not supported</div>;
+  }
 
-
-  const integrationDetail = useSelector(state => state?.integration?.details);
   const resolvedAgentId =
     (integrationDetail?.aiAgentId?._id || integrationDetail?.aiAgentId)?.toString() || null;
 

@@ -4,7 +4,7 @@ export const validateNode = (node) => {
     const warnings = [];
 
     switch (node.type) {
-        case 'schedule':
+        case 'schedule': {
             const scheduleType = node.data.scheduleType || 'instant';
             if (scheduleType === 'future') {
                 const dateVal = node.data.scheduledDate || node.data.date;
@@ -20,6 +20,7 @@ export const validateNode = (node) => {
                 }
             }
             break;
+        }
 
         case 'instagram':
             if (!node.data.credentialId && !node.data.platformIntegrationId && !node.data.igUserId) {

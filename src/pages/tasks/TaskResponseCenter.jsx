@@ -815,7 +815,7 @@ export default function TaskResponseCenter({
                           setSelectedPlatform('all');
                           setSelectedStatus('all');
                           setSelectedTaskType('all');
-                          setSearchTerm('');
+                          setSearch('');
                         }
                       }}
                     />
