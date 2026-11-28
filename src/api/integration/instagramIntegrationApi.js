@@ -28,3 +28,28 @@ export const getInstagramInsightsApi = (agentId = "", timeRange = "7d") => {
     const queryString = params.toString();
     return getApiWithToken(`integration/instagram/insights${queryString ? `?${queryString}` : ""}`);
 }
+
+// Instagram Direct Inbox Live Endpoints (Tasks 51, 52, 54)
+export const getInstagramConversationsApi = (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.refresh) query.append("refresh", "true");
+    if (params.agentId) query.append("agentId", params.agentId);
+    if (params.platformId) query.append("platformId", params.platformId);
+    const qStr = query.toString();
+    return getApiWithToken(`integration/instagram/conversations${qStr ? `?${qStr}` : ""}`);
+};
+
+export const getInstagramConversationMessagesApi = (conversationId, params = {}) => {
+    const query = new URLSearchParams();
+    if (params.refresh) query.append("refresh", "true");
+    const qStr = query.toString();
+    return getApiWithToken(`integration/instagram/conversations/${conversationId}/messages${qStr ? `?${qStr}` : ""}`);
+};
+
+export const sendInstagramReplyApi = (conversationId, payload = {}) => {
+    return postApiWithToken(`integration/instagram/conversations/${conversationId}/reply`, payload);
+};
+
+export const toggleInstagramTakeoverApi = (conversationId, payload = {}) => {
+    return postApiWithToken(`integration/instagram/conversations/${conversationId}/takeover`, payload);
+};
