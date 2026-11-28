@@ -54,11 +54,13 @@ jobs:
             "mkdir -p ${{ secrets.VPS_DEPLOY_PATH }}"
 
       # 8. Upload production build
-      - name: Upload build to VPS
+      - name: Upload frontend build
         run: |
-          scp -r dist/* \
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/id_ed25519" \
+            dist/ \
             ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:${{ secrets.VPS_DEPLOY_PATH }}/
-
+            
       # 9. Deployment complete
       - name: Deployment completed
         run: echo "React application deployed successfully!"
