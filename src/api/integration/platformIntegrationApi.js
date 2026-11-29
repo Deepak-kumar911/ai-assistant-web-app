@@ -26,7 +26,7 @@ export const getInstagramStatusApi = (params = {}) => {
         platformId = params.platformId || params.agentId || "";
     }
     const query = platformId ? `?platformId=${platformId}` : "";
-    return getApiWithToken(`integration/instagram/status${query}`);
+    return getApiWithToken(`integrations/instagram/status${query}`);
 }
 
 export const reconnectInstagramApi = (params = {}) => {
@@ -39,7 +39,7 @@ export const reconnectInstagramApi = (params = {}) => {
         agentId = params.agentId || "";
     }
     const query = platformId ? `?platformId=${platformId}` : "";
-    return postApiWithToken(`integration/instagram/reconnect${query}`, {
+    return postApiWithToken(`integrations/instagram/reconnect${query}`, {
         platformId,
         ...(agentId ? { agentId } : {})
     });
@@ -53,5 +53,5 @@ export const getInstagramMediaApi = (params = {}) => {
         const q = new URLSearchParams(params).toString();
         if (q) query = `?${q}`;
     }
-    return getApiWithToken(`integration/instagram/media${query}`);
+    return getApiWithToken(`integrations/instagram/media${query}`);
 }
