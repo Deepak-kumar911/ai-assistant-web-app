@@ -25,6 +25,9 @@ import InstagramPublisher from '../pages/integrations/instagram/publish/Instagra
 import PostScheduler from '../pages/integrations/instagram/PostScheduler';
 import DesignSystemReference from '../pages/DesignSystemReference';
 import TeamMembers from '../pages/team/TeamMembers';
+import PrivacyPolicy from '../pages/legal/PrivacyPolicy';
+import TermsOfService from '../pages/legal/TermsOfService';
+import DataDeletion from '../pages/legal/DataDeletion';
 
 export default function MainRouter() {
   const dispatch = useDispatch();
@@ -52,8 +55,16 @@ export default function MainRouter() {
       }
     };
 
+    const isLegalPublicRoute = ['/privacy-policy', '/terms-of-service', '/data-deletion'].includes(
+      window.location.pathname
+    );
+
     if (!bootstrapped) {
-      bootstrapSession();
+      if (isLegalPublicRoute) {
+        dispatch(setBootstrapped(true));
+      } else {
+        bootstrapSession();
+      }
     }
 
     return () => {
@@ -78,6 +89,9 @@ export default function MainRouter() {
   return (
     <Routes>
       {/* Public routes */}
+      <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+      <Route path="/terms-of-service" element={<TermsOfService />} />
+      <Route path="/data-deletion" element={<DataDeletion />} />
       <Route path="/design-system" element={<DesignSystemReference />} />
       <Route path="/oauth/callback" element={<OAuthCallback />} />
       <Route
