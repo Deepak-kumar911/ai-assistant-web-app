@@ -122,6 +122,7 @@ const FlowCanvas = forwardRef(function FlowCanvas(
         snapToGrid
         snapGrid={snapGrid}
         defaultViewport={defaultViewport}
+        proOptions={{ hideAttribution: true }}
       >
         {/* Only nodes are displayed: removed zoom in/out/focus/lock panel controls as requested */}
         <Background color="#334155" gap={24} size={1} />

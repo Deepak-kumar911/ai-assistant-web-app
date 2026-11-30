@@ -370,7 +370,7 @@ function CommentWorkflowListView() {
             className="px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-cyan-400 hover:from-cyan-400 hover:to-cyan-300 text-[#080C14] font-bold text-xs sm:text-sm rounded-xl transition-all shadow-lg shadow-cyan-500/20 flex items-center gap-2 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>New Comment Automation</span>
+            <span>New</span>
           </button>
         </div>
       </div>
@@ -495,7 +495,6 @@ function CommentWorkflowListView() {
               <thead className="bg-[#080C14]/70 border-b border-white/10 text-[#94A3B8] text-[11px] uppercase tracking-wider font-semibold">
                 <tr>
                   <th className="px-4 py-3.5">Automation & Source</th>
-                  <th className="px-4 py-3.5">Linked Post</th>
                   <th className="px-4 py-3.5">Trigger Keywords</th>
                   <th className="px-4 py-3.5">Reply Mode</th>
                   <th className="px-4 py-3.5">Status</th>
@@ -535,20 +534,6 @@ function CommentWorkflowListView() {
                           </span>
                         </div>
                       </div>
-                    </td>
-
-                    {/* Linked Post */}
-                    <td className="px-4 py-3.5">
-                      {wf.linkedPostId ? (
-                        <div className="flex items-center gap-1.5 text-xs text-[#94A3B8]">
-                          <Instagram className="w-3.5 h-3.5 text-pink-400 shrink-0" />
-                          <span className="font-mono text-[11px] truncate max-w-[120px]" title={wf.linkedPostId}>
-                            {wf.linkedPostId}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-[#64748B] italic">Any Post (All)</span>
-                      )}
                     </td>
 
                     {/* Trigger Keywords */}

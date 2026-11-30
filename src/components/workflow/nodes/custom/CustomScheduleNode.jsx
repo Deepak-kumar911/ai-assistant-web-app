@@ -26,22 +26,37 @@ export default function ScheduleNode({ id, data, selected }) {
     return format(new Date(), "HH:mm");
   };
 
-  // Ensure default scheduleType ("future"), tomorrow's date, and current time are initialized on mount
+  // Compute local Date(y, m-1, d, hh, mm) and save scheduleTime (ISO), timezoneOffsetMinutes, scheduledDate, scheduledTime
+  const saveScheduleDateTime = (dateStr, timeStr) => {
+    if (!dateStr || !timeStr) return;
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const [hh, mm] = timeStr.split(":").map(Number);
+    if (!y || !m || !d || Number.isNaN(hh) || Number.isNaN(mm)) return;
+
+    const localDate = new Date(y, m - 1, d, hh, mm, 0, 0);
+    updateField("scheduledDate", dateStr);
+    updateField("date", dateStr);
+    updateField("scheduledTime", timeStr);
+    updateField("time", timeStr);
+    updateField("scheduleTime", localDate.toISOString());
+    updateField("timezoneOffsetMinutes", new Date().getTimezoneOffset());
+  };
+
+  // Ensure default scheduleType ("future"), tomorrow's date, current time, and timezone fields are initialized on mount
   useEffect(() => {
     if (isLocked) return;
     const tomorrowStr = getTomorrowDateStr();
     const curTimeStr = getCurrentTimeStr();
 
+    const effectiveType = data.scheduleType || "future";
     if (!data.scheduleType) {
       updateField("scheduleType", "future");
     }
-    if (!data.scheduledDate && !data.date) {
-      updateField("scheduledDate", tomorrowStr);
-      updateField("date", tomorrowStr);
-    }
-    if (!data.scheduledTime && !data.time) {
-      updateField("scheduledTime", curTimeStr);
-      updateField("time", curTimeStr);
+
+    if (effectiveType === "future") {
+      const resolvedDate = data.scheduledDate || data.date || tomorrowStr;
+      const resolvedTime = data.scheduledTime || data.time || curTimeStr;
+      saveScheduleDateTime(resolvedDate, resolvedTime);
     }
   }, []);
 
@@ -53,24 +68,20 @@ export default function ScheduleNode({ id, data, selected }) {
     if (type === "future") {
       const defaultDate = data.scheduledDate || data.date || getTomorrowDateStr();
       const defaultTime = data.scheduledTime || data.time || getCurrentTimeStr();
-
-      updateField("scheduledDate", defaultDate);
-      updateField("date", defaultDate);
-      updateField("scheduledTime", defaultTime);
-      updateField("time", defaultTime);
+      saveScheduleDateTime(defaultDate, defaultTime);
     }
   };
 
   const handleDateChange = (newDateStr) => {
     if (isLocked) return;
-    updateField("scheduledDate", newDateStr);
-    updateField("date", newDateStr);
+    const activeTime = data.scheduledTime || data.time || getCurrentTimeStr();
+    saveScheduleDateTime(newDateStr, activeTime);
   };
 
   const handleTimeChange = (newTimeStr) => {
     if (isLocked) return;
-    updateField("scheduledTime", newTimeStr);
-    updateField("time", newTimeStr);
+    const activeDate = data.scheduledDate || data.date || getTomorrowDateStr();
+    saveScheduleDateTime(activeDate, newTimeStr);
   };
 
   // Quick preset shortcuts
@@ -84,10 +95,7 @@ export default function ScheduleNode({ id, data, selected }) {
     const dStr = format(target, "yyyy-MM-dd");
     const tStr = format(target, "HH:mm");
 
-    updateField("scheduledDate", dStr);
-    updateField("date", dStr);
-    updateField("scheduledTime", tStr);
-    updateField("time", tStr);
+    saveScheduleDateTime(dStr, tStr);
   };
 
   const currentDateVal = data.scheduledDate || data.date || getTomorrowDateStr();

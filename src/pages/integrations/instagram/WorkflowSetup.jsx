@@ -146,12 +146,12 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
   useEffect(() => {
     if (nodes && nodes.length > 0) {
       const timer = setTimeout(() => {
-        const result = validateWorkflow(nodes, edges);
+        const result = validateWorkflow(nodes, edges, { workflowMode: effectiveMode });
         setValidation(result);
       }, 350);
       return () => clearTimeout(timer);
     }
-  }, [nodes?.length, edges]);
+  }, [nodes?.length, edges, effectiveMode]);
 
   // Load existing workflow if workflowId is provided
   useEffect(() => {
@@ -171,18 +171,15 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
       setWorkflowName(data.name || generateDefaultName(effectiveMode));
       const fetchedStatus = data.status || 'draft';
       setWorkflowStatus(fetchedStatus);
-      const isLockedMode =
-        fetchedStatus === 'running' ||
-        fetchedStatus === 'completed' ||
-        fetchedStatus === 'scheduled' ||
-        fetchedStatus === 'paused';
+      const isLockedStatus = ['running', 'completed', 'scheduled', 'paused'].includes(fetchedStatus);
 
       const loadedNodes = (data.nodes || []).map((n) => ({
         ...n,
         data: {
           ...(n.data || n.config || {}),
           workflowStatus: fetchedStatus,
-          isWorkflowLocked: isLockedMode,
+          workflowMode: effectiveMode,
+          isWorkflowLocked: isLockedStatus && (n.type === 'schedule' || n.type === 'instagram'),
         },
       }));
       const loadedEdges = data.edges || [];
@@ -190,7 +187,7 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
       setEdges(loadedEdges);
       rfSetNodes(loadedNodes);
       rfSetEdges(loadedEdges);
-      setValidation(validateWorkflow(loadedNodes, loadedEdges));
+      setValidation(validateWorkflow(loadedNodes, loadedEdges, { workflowMode: effectiveMode }));
     } catch (error) {
       showToast('Failed to load workflow', 'error');
     } finally {
@@ -201,18 +198,20 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
   // Keep node configurations synchronized with workflowStatus lock state
   useEffect(() => {
     if (workflowStatus) {
+      const isLockedStatus = ['running', 'completed', 'scheduled', 'paused'].includes(workflowStatus);
       rfSetNodes((nds) =>
         (nds || []).map((n) => ({
           ...n,
           data: {
             ...n.data,
             workflowStatus,
-            isWorkflowLocked: isExecutionLocked,
+            workflowMode: effectiveMode,
+            isWorkflowLocked: isLockedStatus && (n.type === 'schedule' || n.type === 'instagram'),
           },
         }))
       );
     }
-  }, [workflowStatus, isExecutionLocked, rfSetNodes]);
+  }, [workflowStatus, effectiveMode, rfSetNodes]);
 
   const initializeTemplate = () => {
     const template = initialTemplate;
@@ -222,7 +221,7 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
     rfSetEdges(template.edges);
     setWorkflowName(generateDefaultName(effectiveMode));
     setWorkflowStatus('draft');
-    setValidation(validateWorkflow(template.nodes, template.edges));
+    setValidation(validateWorkflow(template.nodes, template.edges, { workflowMode: effectiveMode }));
   };
 
   const showToast = (message, type = 'info') => {
@@ -250,7 +249,7 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
     setMenuOpen(false);
     const liveNodes = getNodes?.()?.length ? getNodes() : nodes;
     const liveEdges = getEdges?.()?.length ? getEdges() : edges;
-    const finalValidation = validateWorkflow(liveNodes, liveEdges);
+    const finalValidation = validateWorkflow(liveNodes, liveEdges, { workflowMode: effectiveMode });
     setValidation(finalValidation);
     setShowValidation(true);
   };
@@ -259,7 +258,7 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
     setMenuOpen(false);
     const liveNodes = getNodes?.()?.length ? getNodes() : nodes;
     const liveEdges = getEdges?.()?.length ? getEdges() : edges;
-    const finalValidation = validateWorkflow(liveNodes, liveEdges);
+    const finalValidation = validateWorkflow(liveNodes, liveEdges, { workflowMode: effectiveMode });
 
     if (!finalValidation.isValid) {
       setValidation(finalValidation);
@@ -721,14 +720,24 @@ function WorkflowSetupContent({ workflowMode: propWorkflowMode }) {
         />
       </div>
 
-      {/* Validation Modal */}
+      {/* Validation Error Popup / Modal */}
       {showValidation && (
-        <WorkflowValidation
-          validation={validation}
-          nodes={nodes}
-          onClose={() => setShowValidation(false)}
-          onFix={() => setShowValidation(false)}
-        />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setShowValidation(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[82vh] overflow-y-auto rounded-2xl bg-[#0F172A] border border-white/15 shadow-2xl p-5 text-[#F8FAFC] [&_.validation-modal]:space-y-4 [&_.validation-header]:flex [&_.validation-header]:items-center [&_.validation-header]:justify-between [&_.validation-header]:pb-3 [&_.validation-header]:border-b [&_.validation-header]:border-white/10 [&_.validation-title]:flex [&_.validation-title]:items-center [&_.validation-title]:gap-2.5 [&_.validation-title_h2]:text-base [&_.validation-title_h2]:font-bold [&_.validation-title_h2]:text-white [&_.close-btn]:p-1.5 [&_.close-btn]:rounded-lg [&_.close-btn]:text-[#94A3B8] hover:[&_.close-btn]:text-white hover:[&_.close-btn]:bg-white/10 [&_.close-btn]:cursor-pointer [&_.validation-summary]:flex [&_.validation-summary]:flex-wrap [&_.validation-summary]:gap-2 [&_.summary-badge]:flex [&_.summary-badge]:items-center [&_.summary-badge]:gap-2 [&_.summary-badge]:px-3 [&_.summary-badge]:py-1.5 [&_.summary-badge]:rounded-xl [&_.summary-badge]:text-xs [&_.summary-badge]:font-semibold [&_.summary-badge.success]:bg-emerald-500/15 [&_.summary-badge.success]:text-emerald-300 [&_.summary-badge.error]:bg-rose-500/15 [&_.summary-badge.error]:text-rose-300 [&_.summary-badge.warning]:bg-amber-500/15 [&_.summary-badge.warning]:text-amber-300 [&_.validation-content]:space-y-4 [&_.section-title]:text-xs [&_.section-title]:font-bold [&_.section-title]:uppercase [&_.section-title]:tracking-wider [&_.section-title]:mb-2 [&_.section-title.error]:text-rose-400 [&_.section-title.warning]:text-amber-400 [&_.error-list]:space-y-2 [&_.warning-list]:space-y-2 [&_.validation-item]:flex [&_.validation-item]:items-start [&_.validation-item]:gap-2.5 [&_.validation-item]:p-3 [&_.validation-item]:rounded-xl [&_.validation-item]:border [&_.validation-item.error]:bg-rose-500/10 [&_.validation-item.error]:border-rose-500/25 [&_.validation-item.warning]:bg-amber-500/10 [&_.validation-item.warning]:border-amber-500/25 [&_.item-content]:flex-1 [&_.item-content]:min-w-0 [&_.item-message]:text-xs [&_.item-message]:text-white [&_.item-meta]:flex [&_.item-meta]:items-center [&_.item-meta]:gap-2 [&_.item-meta]:mt-1 [&_.item-meta]:text-[10px] [&_.item-meta]:text-[#94A3B8] [&_.fix-btn]:px-2.5 [&_.fix-btn]:py-1 [&_.fix-btn]:rounded-lg [&_.fix-btn]:bg-white/10 hover:[&_.fix-btn]:bg-white/20 [&_.fix-btn]:text-xs [&_.fix-btn]:font-semibold [&_.fix-btn]:flex [&_.fix-btn]:items-center [&_.fix-btn]:gap-1 [&_.fix-btn]:cursor-pointer [&_.validation-footer]:pt-3 [&_.validation-footer]:border-t [&_.validation-footer]:border-white/10 [&_.validation-footer]:flex [&_.validation-footer]:justify-end [&_.close-validation-btn]:px-4 [&_.close-validation-btn]:py-2 [&_.close-validation-btn]:rounded-xl [&_.close-validation-btn]:bg-cyan-500 hover:[&_.close-validation-btn]:bg-cyan-400 [&_.close-validation-btn]:text-[#080C14] [&_.close-validation-btn]:text-xs [&_.close-validation-btn]:font-bold [&_.close-validation-btn]:cursor-pointer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <WorkflowValidation
+              validation={validation}
+              nodes={nodes}
+              onClose={() => setShowValidation(false)}
+              onFix={() => setShowValidation(false)}
+            />
+          </div>
+        </div>
       )}
 
       {toast && <Toast message={toast.message} type={toast.type} />}

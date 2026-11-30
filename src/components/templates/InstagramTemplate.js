@@ -1,5 +1,6 @@
 // components/templates/InstagramTemplate.js
 import { nanoid } from 'nanoid';
+import { format, addDays } from 'date-fns';
 
 const genId = (prefix = 'node') => {
   try {
@@ -18,10 +19,19 @@ export const getInstagramPostSchedulerTemplate = (initialData = {}) => {
   const commentId = genId('comment');
   const dmId = genId('dm');
 
-  const tomorrow = new Date(Date.now() + 86400000);
-  const tomorrowDateStr = tomorrow.toISOString().split('T')[0];
   const now = new Date();
-  const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const tomorrow = addDays(now, 1);
+  const tomorrowDateStr = format(tomorrow, 'yyyy-MM-dd');
+  const currentTimeStr = format(now, 'HH:mm');
+  const localScheduleDate = new Date(
+    tomorrow.getFullYear(),
+    tomorrow.getMonth(),
+    tomorrow.getDate(),
+    now.getHours(),
+    now.getMinutes(),
+    0,
+    0
+  );
 
   return {
     nodes: [
@@ -34,6 +44,8 @@ export const getInstagramPostSchedulerTemplate = (initialData = {}) => {
           interval: 'one-time',
           scheduledDate: tomorrowDateStr,
           scheduledTime: currentTimeStr,
+          scheduleTime: localScheduleDate.toISOString(),
+          timezoneOffsetMinutes: now.getTimezoneOffset(),
         }
       },
       {

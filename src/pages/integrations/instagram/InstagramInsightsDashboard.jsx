@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import {
@@ -25,9 +25,100 @@ import {
 } from "react-icons/fi";
 import { motion } from "framer-motion";
 import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
+import {
   getInstagramInsightsApi,
   connectInstagramApi,
 } from "../../../api/integration/instagramIntegrationApi";
+
+function ChartTooltip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+
+  return (
+    <div className="rounded-xl bg-[#080C14]/95 backdrop-blur-md border border-white/15 px-3.5 py-2.5 shadow-2xl text-xs">
+      <p className="font-semibold text-white mb-1.5">{label}</p>
+      <div className="space-y-1">
+        {payload.map((entry) => (
+          <div key={entry.dataKey} className="flex items-center justify-between gap-4">
+            <span className="flex items-center gap-1.5 text-[#94A3B8]">
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: entry.color }}
+              />
+              {entry.name}
+            </span>
+            <span className="font-bold text-white tabular-nums">
+              {Number(entry.value ?? 0).toLocaleString()}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InsightsLoadingSkeleton() {
+  return (
+    <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Loading Instagram insights">
+      <div className="flex items-center justify-center gap-2.5 py-2 px-4 rounded-xl bg-[#0F172A]/90 border border-pink-500/20 w-fit mx-auto">
+        <FiRefreshCw className="w-4 h-4 text-pink-400 animate-spin" />
+        <span className="text-xs font-medium text-[#E2E8F0]">
+          Loading Instagram insights...
+        </span>
+      </div>
+
+      <div className="p-5 rounded-2xl bg-[#0F172A]/90 border border-white/10 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-white/10" />
+          <div className="space-y-2">
+            <div className="h-4 w-40 rounded bg-white/10" />
+            <div className="h-3 w-56 rounded bg-white/5" />
+          </div>
+        </div>
+        <div className="h-9 w-44 rounded-xl bg-white/5" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="h-36 rounded-2xl bg-[#0F172A]/80 border border-white/10 p-5 space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-white/10" />
+            <div className="h-4 w-32 rounded bg-white/10" />
+            <div className="h-3 w-full rounded bg-white/5" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-28 rounded-xl bg-[#0F172A]/80 border border-white/10 p-4 space-y-3">
+            <div className="h-3 w-20 rounded bg-white/10" />
+            <div className="h-7 w-24 rounded bg-white/10" />
+            <div className="h-2.5 w-28 rounded bg-white/5" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {[0, 1].map((i) => (
+          <div key={i} className="h-72 rounded-2xl bg-[#0F172A]/80 border border-white/10 p-5 space-y-4">
+            <div className="h-4 w-48 rounded bg-white/10" />
+            <div className="h-52 w-full rounded-xl bg-white/5" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function InstagramInsightsDashboard() {
   const navigate = useNavigate();
@@ -37,7 +128,7 @@ export default function InstagramInsightsDashboard() {
 
   const [insights, setInsights] = useState(null);
   const [timeRange, setTimeRange] = useState("7d");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [reconnecting, setReconnecting] = useState(false);
 
   // Fetch insights from backend scoped to platform's AI agent
@@ -121,6 +212,13 @@ export default function InstagramInsightsDashboard() {
     automationTrend: [],
   };
 
+  const topPosts = useMemo(() => {
+    const list = posts.topPerformingPosts || [];
+    const getEngagement = (post) =>
+      (post.likeCount ?? post.likes ?? 0) + (post.commentCount ?? post.comments ?? 0);
+    return [...list].sort((a, b) => getEngagement(b) - getEngagement(a)).slice(0, 6);
+  }, [posts.topPerformingPosts]);
+
   const targetPlatformId = platformId || "instagram";
   const displayUsername = account.username || "instagram_user";
   const profileUrl = `https://www.instagram.com/${displayUsername}/`;
@@ -162,6 +260,13 @@ export default function InstagramInsightsDashboard() {
 
         {/* Filter Controls */}
         <div className="flex items-center gap-2.5 self-start md:self-auto">
+          {loading && insights && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-pink-500/10 border border-pink-500/20 text-[11px] font-medium text-pink-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-pink-400 animate-ping" />
+              Updating...
+            </span>
+          )}
+
           {/* Time Range Filter (Default: Last 7 Days) */}
           <div className="flex items-center gap-1.5 bg-[#0F172A] border border-white/10 rounded-xl px-2.5 py-1.5">
             <FiCalendar className="w-3.5 h-3.5 text-gray-400" />
@@ -190,6 +295,10 @@ export default function InstagramInsightsDashboard() {
         </div>
       </div>
 
+      {loading && !insights ? (
+        <InsightsLoadingSkeleton />
+      ) : (
+        <div className={`space-y-6 transition-opacity duration-200 ${loading ? "opacity-75" : "opacity-100"}`}>
       {/* SECTION 2: CONNECTED ACCOUNT CARD */}
       <div className="p-5 rounded-2xl bg-[#0F172A]/90 border border-white/10 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
@@ -563,24 +672,58 @@ export default function InstagramInsightsDashboard() {
             </div>
           </div>
 
-          {/* Visual Bar Chart */}
-          <div className="h-48 pt-6 flex items-end justify-between gap-2 border-b border-white/5 pb-2">
-            {timeseries.reachTrend?.map((item, idx) => {
-              const reachHeight = Math.min(100, Math.max(8, item.reach * 12));
-
-              return (
-                <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                  <div className="w-full flex items-end justify-center gap-1 h-full">
-                    <div
-                      style={{ height: `${reachHeight}%` }}
-                      className="w-full bg-gradient-to-t from-pink-600 to-pink-400 rounded-t-md transition-all group-hover:brightness-125"
-                      title={`Reach on ${item.date}: ${item.reach}`}
-                    />
-                  </div>
-                  <span className="text-[10px] text-gray-500 truncate mt-1">{item.date}</span>
-                </div>
-              );
-            })}
+          <div className="h-60 w-full">
+            {timeseries.reachTrend?.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  data={timeseries.reachTrend}
+                  margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="igReachGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#EC4899" stopOpacity={0.45} />
+                      <stop offset="95%" stopColor="#EC4899" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.06)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="date"
+                    stroke="#64748B"
+                    tick={{ fill: "#94A3B8", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
+                  />
+                  <YAxis
+                    stroke="#64748B"
+                    tick={{ fill: "#94A3B8", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                  />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Legend
+                    wrapperStyle={{ fontSize: "12px", color: "#94A3B8", paddingTop: "8px" }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="reach"
+                    name="People Reached"
+                    stroke="#EC4899"
+                    strokeWidth={2.5}
+                    fill="url(#igReachGradient)"
+                    activeDot={{ r: 5, fill: "#EC4899", stroke: "#0F172A", strokeWidth: 2 }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-gray-500 border border-white/5 rounded-xl bg-white/[0.01]">
+                No reach trend data for this range
+              </div>
+            )}
           </div>
         </div>
 
@@ -604,30 +747,70 @@ export default function InstagramInsightsDashboard() {
             </div>
           </div>
 
-          {/* Visual Bar Chart */}
-          <div className="h-48 pt-6 flex items-end justify-between gap-2 border-b border-white/5 pb-2">
-            {timeseries.automationTrend?.map((item, idx) => {
-              const dmHeight = Math.min(100, Math.max(10, item.dms * 12));
-              const leadHeight = Math.min(100, Math.max(10, item.leads * 20));
-
-              return (
-                <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end group">
-                  <div className="w-full flex items-end justify-center gap-1 h-full">
-                    <div
-                      style={{ height: `${dmHeight}%` }}
-                      className="w-1/2 bg-gradient-to-t from-cyan-600 to-cyan-400 rounded-t-md transition-all group-hover:brightness-125"
-                      title={`DMs: ${item.dms}`}
-                    />
-                    <div
-                      style={{ height: `${leadHeight}%` }}
-                      className="w-1/2 bg-gradient-to-t from-emerald-600 to-emerald-400 rounded-t-md transition-all group-hover:brightness-125"
-                      title={`Leads: ${item.leads}`}
-                    />
-                  </div>
-                  <span className="text-[10px] text-gray-500 truncate mt-1">{item.date}</span>
-                </div>
-              );
-            })}
+          <div className="h-60 w-full">
+            {timeseries.automationTrend?.length > 0 ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={timeseries.automationTrend}
+                  margin={{ top: 10, right: 12, left: -12, bottom: 0 }}
+                >
+                  <defs>
+                    <linearGradient id="igDmsGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.95} />
+                      <stop offset="100%" stopColor="#0891B2" stopOpacity={0.75} />
+                    </linearGradient>
+                    <linearGradient id="igLeadsGradient" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#34D399" stopOpacity={0.95} />
+                      <stop offset="100%" stopColor="#059669" stopOpacity={0.75} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(255,255,255,0.06)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="date"
+                    stroke="#64748B"
+                    tick={{ fill: "#94A3B8", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={{ stroke: "rgba(255,255,255,0.08)" }}
+                  />
+                  <YAxis
+                    stroke="#64748B"
+                    tick={{ fill: "#94A3B8", fontSize: 11 }}
+                    tickLine={false}
+                    axisLine={false}
+                    allowDecimals={false}
+                  />
+                  <Tooltip
+                    content={<ChartTooltip />}
+                    cursor={{ fill: "rgba(255,255,255,0.04)" }}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: "12px", color: "#94A3B8", paddingTop: "8px" }}
+                  />
+                  <Bar
+                    dataKey="dms"
+                    name="DMs"
+                    fill="url(#igDmsGradient)"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={28}
+                  />
+                  <Bar
+                    dataKey="leads"
+                    name="Leads"
+                    fill="url(#igLeadsGradient)"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={28}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full flex items-center justify-center text-xs text-gray-500 border border-white/5 rounded-xl bg-white/[0.01]">
+                No automated activity data for this range
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -637,12 +820,14 @@ export default function InstagramInsightsDashboard() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FiAward className="text-amber-400 w-4 h-4" />
-            <h3 className="text-sm font-bold text-white">Top Content & Recent Posts</h3>
+            <h3 className="text-sm font-bold text-white">Top Content</h3>
           </div>
-          <span className="text-xs text-gray-400">Total Posts: {posts.totalPosts}</span>
+          <span className="text-xs text-gray-400">
+            Showing top {topPosts.length} of {posts.totalPosts} posts
+          </span>
         </div>
 
-        {posts.topPerformingPosts?.length === 0 ? (
+        {topPosts.length === 0 ? (
           <div className="py-12 flex flex-col items-center justify-center text-center px-4 bg-white/[0.01] rounded-xl border border-white/5">
             <FiAward className="w-8 h-8 text-gray-500 mb-2" />
             <p className="text-sm font-semibold text-gray-300">No Posts Found</p>
@@ -652,7 +837,7 @@ export default function InstagramInsightsDashboard() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {posts.topPerformingPosts.map((post) => {
+            {topPosts.map((post) => {
               const likeCount = post.likeCount ?? post.likes ?? 0;
               const commentCount = post.commentCount ?? post.comments ?? 0;
 
@@ -725,6 +910,8 @@ export default function InstagramInsightsDashboard() {
           </div>
         )}
       </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,11 +1,20 @@
 // components/workflow/NodeValidator.js
-export const validateNode = (node) => {
+import { format } from 'date-fns';
+
+export const validateNode = (node, options = {}) => {
     const errors = [];
     const warnings = [];
+    const workflowMode = typeof options === 'string' ? options : options?.workflowMode;
 
     switch (node.type) {
         case 'schedule': {
             const scheduleType = node.data.scheduleType || 'future';
+            const skipPastDateValidation =
+                Boolean(node.data?.isWorkflowLocked) ||
+                ['completed', 'running', 'paused', 'scheduled'].includes(node.data?.workflowStatus) ||
+                workflowMode === 'comment-workflow' ||
+                node.data?.workflowMode === 'comment-workflow';
+
             if (scheduleType === 'future') {
                 const dateVal = node.data.scheduledDate || node.data.date;
                 const timeVal = node.data.scheduledTime || node.data.time;
@@ -15,8 +24,8 @@ export const validateNode = (node) => {
                 if (!timeVal) {
                     errors.push({ nodeId: node.id, field: 'scheduledTime', message: 'Schedule time is required' });
                 }
-                if (dateVal) {
-                    const todayStr = new Date().toISOString().split('T')[0];
+                if (dateVal && !skipPastDateValidation) {
+                    const todayStr = format(new Date(), 'yyyy-MM-dd');
                     if (dateVal < todayStr) {
                         errors.push({ nodeId: node.id, field: 'scheduledDate', message: 'Schedule date cannot be in the past' });
                     } else if (dateVal === todayStr && timeVal) {
@@ -102,7 +111,7 @@ export const validateNode = (node) => {
     return { errors, warnings };
 };
 
-export const validateWorkflow = (nodes, edges) => {
+export const validateWorkflow = (nodes, edges, options = {}) => {
     const errors = [];
     const warnings = [];
     const nodeErrors = new Map();
@@ -110,7 +119,7 @@ export const validateWorkflow = (nodes, edges) => {
 
     // Validate each node
     nodes.forEach(node => {
-        const validation = validateNode(node);
+        const validation = validateNode(node, options);
         if (validation.errors.length > 0) {
             nodeErrors.set(node.id, validation.errors);
             errors.push(...validation.errors);

@@ -30,6 +30,240 @@ import { updateThreadStatusApi } from "../../../api/inbox/inboxApi";
 import { apiUrl } from "../../../api/baseUrl";
 import { useToast } from "../../../components/ui";
 
+const QUICK_EMOJIS = ["❤️", "👍", "🙏", "🔥", "😊", "🎉", "✅", "🚀", "👏", "💯"];
+
+// Format timestamp: time only if today, otherwise "MMM d, h:mm a" (and year if older)
+const formatMessageTimestamp = (isoStr) => {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return "";
+  const now = new Date();
+  const isSameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+
+  const timePart = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (isSameDay) return timePart;
+
+  const datePart = d.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
+  });
+  return `${datePart}, ${timePart}`;
+};
+
+// Render rich Instagram message attachments (image, video, reel, audio, forwarded share, story)
+function MessageMediaContent({ attachments = [], shares = [], story = null }) {
+  return (
+    <>
+      {story && (
+        <div className="mb-1.5 px-2.5 py-1.5 rounded-lg bg-black/25 border border-white/10 text-[11px] text-pink-200 flex items-center justify-between gap-2">
+          <span>{story.type === "reply" ? "Replied to story" : "Mentioned in story"}</span>
+          {story.link && (
+            <a
+              href={story.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-pink-400 hover:underline flex items-center gap-1"
+            >
+              <span>View</span>
+              <FiExternalLink size={10} />
+            </a>
+          )}
+        </div>
+      )}
+
+      {attachments.length > 0 && (
+        <div className="mt-1 space-y-2">
+          {attachments.map((att, aIdx) => {
+            const kind = att.kind || "file";
+            if ((kind === "video" || kind === "reel") && att.url) {
+              return (
+                <div key={att.id || aIdx} className="space-y-1">
+                  {kind === "reel" && (
+                    <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded bg-pink-500/20 text-pink-300 border border-pink-500/30">
+                      Instagram Reel
+                    </span>
+                  )}
+                  <video
+                    src={att.url}
+                    poster={att.previewUrl || undefined}
+                    controls
+                    playsInline
+                    className="max-h-64 w-full rounded-xl border border-white/15 bg-black"
+                  />
+                </div>
+              );
+            }
+            if (kind === "audio" && att.url) {
+              return (
+                <div key={att.id || aIdx} className="pt-0.5">
+                  <audio src={att.url} controls className="w-56 sm:w-64 h-9" />
+                </div>
+              );
+            }
+            if (kind === "image" && att.url) {
+              return (
+                <a
+                  key={att.id || aIdx}
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block"
+                >
+                  <img
+                    src={att.url}
+                    alt={att.title || "Attachment"}
+                    referrerPolicy="no-referrer"
+                    className="max-h-56 rounded-xl object-cover border border-white/15 hover:opacity-95 transition-opacity"
+                  />
+                </a>
+              );
+            }
+            if (att.url) {
+              return (
+                <a
+                  key={att.id || aIdx}
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 text-[11px] text-pink-300 hover:underline"
+                >
+                  <FiExternalLink size={12} />
+                  <span>{att.title || `Open ${kind}`}</span>
+                </a>
+              );
+            }
+            return (
+              <span key={att.id || aIdx} className="text-[11px] opacity-80 italic">
+                [{kind === "reel" ? "Instagram Reel" : kind}]
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {shares.length > 0 && (
+        <div className="mt-1 space-y-2">
+          {shares.map((share, sIdx) => {
+            if (share.isDirectVideo && share.link) {
+              return (
+                <video
+                  key={share.id || sIdx}
+                  src={share.link}
+                  controls
+                  playsInline
+                  className="max-h-64 w-full rounded-xl border border-white/15 bg-black"
+                />
+              );
+            }
+            if (share.isDirectImage && share.link) {
+              return (
+                <a
+                  key={share.id || sIdx}
+                  href={share.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block"
+                >
+                  <img
+                    src={share.link}
+                    alt={share.name || "Shared media"}
+                    referrerPolicy="no-referrer"
+                    className="max-h-56 rounded-xl object-cover border border-white/15"
+                  />
+                </a>
+              );
+            }
+            if (share.embedUrl) {
+              return (
+                <div key={share.id || sIdx} className="space-y-1.5">
+                  <iframe
+                    src={share.embedUrl}
+                    title={share.name || "Instagram Post"}
+                    className="w-64 sm:w-72 h-80 rounded-xl border border-white/15 bg-black"
+                    allow="encrypted-media"
+                    allowFullScreen
+                  />
+                  {share.link && (
+                    <a
+                      href={share.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 text-[10px] text-pink-300 hover:underline"
+                    >
+                      <FiExternalLink size={10} />
+                      <span>Open on Instagram</span>
+                    </a>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <a
+                key={share.id || sIdx}
+                href={share.link || "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block p-2.5 rounded-xl bg-black/25 border border-white/15 hover:border-pink-500/40 transition-colors"
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-pink-300">
+                  <span>{share.isReel ? "Instagram Reel" : share.name || "Shared Post"}</span>
+                  {share.link && <FiExternalLink size={12} />}
+                </div>
+                {share.description && (
+                  <p className="text-[11px] text-gray-300 line-clamp-2 mt-1">{share.description}</p>
+                )}
+              </a>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Detect pure-emoji messages (1-6 emojis, no letters/digits) for larger native-style rendering
+const isEmojiOnly = (text) => {
+  if (!text || typeof text !== "string") return false;
+  const trimmed = text.trim();
+  if (!trimmed || /[a-zA-Z0-9]/.test(trimmed)) return false;
+  const withoutEmojis = trimmed.replace(
+    /\p{Emoji_Presentation}|\p{Extended_Pictographic}|\uFE0F|\u200D|[\u{1F3FB}-\u{1F3FF}]|\s/gu,
+    ""
+  );
+  return withoutEmojis.length === 0 && trimmed.length <= 24;
+};
+
+// Avatar image with no-referrer policy (prevents Meta CDN 403) and clean initial fallback on error
+function ParticipantAvatar({ src, name, className = "w-full h-full object-cover rounded-[10px]", fallbackClassName = "text-sm" }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
+  if (src && !failed) {
+    return (
+      <img
+        src={src}
+        alt={name || "User"}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={className}
+      />
+    );
+  }
+
+  return (
+    <div className={`w-full h-full bg-[#080C14] rounded-[inherit] flex items-center justify-center text-pink-400 font-bold ${fallbackClassName}`}>
+      {(name || "U").charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
 // Synthesize pleasant two-tone audio chime using Web Audio API (no external asset needed)
 const playNotificationChime = () => {
   try {
@@ -67,25 +301,29 @@ export default function InstagramDirectInbox() {
   const [messages, setMessages] = useState([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [replyText, setReplyText] = useState("");
-  const [loadingConversations, setLoadingConversations] = useState(false);
+  const [loadingConversations, setLoadingConversations] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [sendingReply, setSendingReply] = useState(false);
   const [togglingTakeover, setTogglingTakeover] = useState(false);
-  const [showAiDrawer, setShowAiDrawer] = useState(true);
-  const [activeOperatorsCount, setActiveOperatorsCount] = useState(1);
-  const [socketConnected, setSocketConnected] = useState(false);
+  const [showAiDrawer, setShowAiDrawer] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const messagesEndRef = useRef(null);
   const socketRef = useRef(null);
 
-  // Auto-scroll messages stream to bottom
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  // Smoothly scroll messages stream to bottom
+  const scrollToBottom = useCallback(() => {
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    });
+  }, []);
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    if (!loadingMessages && messages.length > 0) {
+      const timer = setTimeout(scrollToBottom, 50);
+      return () => clearTimeout(timer);
+    }
+  }, [messages, loadingMessages, selectedConversation?.id, scrollToBottom]);
 
   // Load conversations list from backend
   const fetchConversations = useCallback(
@@ -100,9 +338,8 @@ export default function InstagramDirectInbox() {
         if (res.data?.success) {
           const list = res.data.data || [];
           setConversations(list);
-          // If no conversation currently selected and list has items, select the first
+          // Keep selectedConversation null until user clicks a conversation; refresh if already selected
           setSelectedConversation((prev) => {
-            if (!prev && list.length > 0) return list[0];
             if (prev) {
               const updated = list.find((c) => c.id === prev.id);
               return updated || prev;
@@ -124,6 +361,9 @@ export default function InstagramDirectInbox() {
   const fetchMessages = useCallback(
     async (conversationId, isManualRefresh = false) => {
       if (!conversationId) return;
+      if (!isManualRefresh) {
+        setMessages([]);
+      }
       setLoadingMessages(true);
       try {
         const res = await getInstagramConversationMessagesApi(conversationId, {
@@ -165,18 +405,7 @@ export default function InstagramDirectInbox() {
     socketRef.current = socket;
 
     socket.on("connect", () => {
-      setSocketConnected(true);
       socket.emit("instagram:join-account-inbox", { accountId });
-    });
-
-    socket.on("disconnect", () => {
-      setSocketConnected(false);
-    });
-
-    socket.on("instagram:presence-updated", (data) => {
-      if (data?.activeOperatorsCount !== undefined) {
-        setActiveOperatorsCount(data.activeOperatorsCount);
-      }
     });
 
     socket.on("instagram:new-message", (data) => {
@@ -405,27 +634,6 @@ export default function InstagramDirectInbox() {
             </span>
           </div>
         </div>
-
-        {/* Real-time Socket Presence Badge */}
-        <div className="flex items-center gap-3">
-          <div
-            className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-              socketConnected
-                ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
-                : "bg-amber-500/10 text-amber-400 border-amber-500/30"
-            }`}
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                socketConnected ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
-              }`}
-            />
-            <span className="hidden md:inline">
-              {socketConnected ? `Live Sync Active (${activeOperatorsCount} online)` : "Connecting..."}
-            </span>
-            <span className="md:hidden">{socketConnected ? "Live" : "Offline"}</span>
-          </div>
-        </div>
       </div>
 
       {/* MAIN 3-COLUMN CONTENT */}
@@ -487,18 +695,13 @@ export default function InstagramDirectInbox() {
                   >
                     {/* Avatar */}
                     <div className="relative shrink-0">
-                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 p-0.5">
-                        {conv.participant?.profilePictureUrl ? (
-                          <img
-                            src={conv.participant.profilePictureUrl}
-                            alt={username}
-                            className="w-full h-full object-cover rounded-[10px]"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-[#080C14] rounded-[10px] flex items-center justify-center text-pink-400 font-bold text-sm">
-                            {username.charAt(0).toUpperCase()}
-                          </div>
-                        )}
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 p-0.5 overflow-hidden">
+                        <ParticipantAvatar
+                          src={conv.participant?.profilePictureUrl}
+                          name={username}
+                          className="w-full h-full object-cover rounded-[10px]"
+                          fallbackClassName="text-sm"
+                        />
                       </div>
                       {isTakeover && (
                         <span
@@ -512,13 +715,15 @@ export default function InstagramDirectInbox() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-1">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-bold text-white truncate">@{username}</span>
+                          <span className="text-xs font-bold text-white truncate">
+                            {conv.participant?.name || username}
+                          </span>
                           <a
                             href={conv.participant?.profileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="text-gray-500 hover:text-pink-400 transition-colors"
+                            className="text-gray-500 hover:text-pink-400 transition-colors shrink-0"
                             title={`Open @${username} on Instagram`}
                           >
                             <FiExternalLink className="w-3 h-3" />
@@ -526,13 +731,13 @@ export default function InstagramDirectInbox() {
                         </div>
                         {conv.updatedTime && (
                           <span className="text-[10px] text-gray-500 shrink-0">
-                            {new Date(conv.updatedTime).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                            {formatMessageTimestamp(conv.updatedTime)}
                           </span>
                         )}
                       </div>
+                      <p className="text-[11px] text-pink-300/80 truncate leading-tight mt-0.5">
+                        @{username}
+                      </p>
 
                       <p className="text-xs text-gray-400 line-clamp-1 mt-1 leading-snug">
                         {conv.snippet || "No messages"}
@@ -580,33 +785,40 @@ export default function InstagramDirectInbox() {
               {/* Chat Header */}
               <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between bg-[#0F172A]/60">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 p-0.5 shrink-0">
-                    {selectedConversation.participant?.profilePictureUrl ? (
-                      <img
-                        src={selectedConversation.participant.profilePictureUrl}
-                        alt="User"
-                        className="w-full h-full object-cover rounded-[10px]"
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-[#080C14] rounded-[10px] flex items-center justify-center text-pink-400 font-bold text-xs">
-                        {(selectedConversation.participant?.username || "U").charAt(0).toUpperCase()}
-                      </div>
-                    )}
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 p-0.5 shrink-0 overflow-hidden">
+                    <ParticipantAvatar
+                      src={selectedConversation.participant?.profilePictureUrl}
+                      name={selectedConversation.participant?.username || "U"}
+                      className="w-full h-full object-cover rounded-[10px]"
+                      fallbackClassName="text-xs"
+                    />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white truncate">
-                        @{selectedConversation.participant?.username || "user"}
-                      </span>
-                      <a
-                        href={selectedConversation.participant?.profileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-gray-400 hover:text-pink-400 transition-colors"
-                        title="View profile on Instagram"
-                      >
-                        <FiExternalLink size={13} />
-                      </a>
+                      {(() => {
+                        const pUsername = selectedConversation.participant?.username;
+                        const pUrl =
+                          selectedConversation.participant?.profileUrl ||
+                          (pUsername ? `https://www.instagram.com/${pUsername}/` : null);
+                        return (
+                          <>
+                            <span className="text-sm font-bold text-white truncate">
+                              @{pUsername || "user"}
+                            </span>
+                            {pUrl && (
+                              <a
+                                href={pUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-gray-400 hover:text-pink-400 transition-colors"
+                                title="View profile on Instagram"
+                              >
+                                <FiExternalLink size={13} />
+                              </a>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                     <span className="text-[11px] text-gray-400">
                       {selectedConversation.participant?.name || "Direct Message Thread"}
@@ -663,7 +875,7 @@ export default function InstagramDirectInbox() {
 
               {/* Messages Stream */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3">
-                {loadingMessages && messages.length === 0 ? (
+                {loadingMessages ? (
                   <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs text-gray-400">
                     <FiRefreshCw className="w-5 h-5 animate-spin text-pink-400" />
                     <span>Loading chat history...</span>
@@ -677,30 +889,94 @@ export default function InstagramDirectInbox() {
                 ) : (
                   messages.map((m, idx) => {
                     const isAgent = m.sender === "agent";
+                    const senderUsername =
+                      m.senderUsername || selectedConversation.participant?.username || "user";
+                    const senderName =
+                      m.senderName || selectedConversation.participant?.name || "";
+                    const senderAvatar =
+                      m.senderAvatar || selectedConversation.participant?.profilePictureUrl;
+                    const timeStr = formatMessageTimestamp(m.createdAt);
+
+                    const emojiOnly = isEmojiOnly(m.message);
+                    const attachments = Array.isArray(m.attachments) ? m.attachments : [];
+                    const shares = Array.isArray(m.shares) ? m.shares : [];
+                    const hasMedia = attachments.length > 0 || shares.length > 0 || Boolean(m.story);
+                    const hasReactions = Array.isArray(m.reactions) && m.reactions.length > 0;
+
+                    if (isAgent) {
+                      return (
+                        <div key={m.id || idx} className="flex flex-col items-end">
+                          <div
+                            className={`max-w-[80%] sm:max-w-[70%] ${
+                              emojiOnly && !hasMedia
+                                ? "text-3xl leading-snug px-1 py-0.5"
+                                : "rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-md bg-gradient-to-r from-pink-600 to-violet-600 text-white rounded-tr-sm"
+                            }`}
+                          >
+                            {m.message && <p className="whitespace-pre-wrap break-words">{m.message}</p>}
+                            {hasMedia && (
+                              <MessageMediaContent
+                                attachments={attachments}
+                                shares={shares}
+                                story={m.story}
+                              />
+                            )}
+                          </div>
+                          {hasReactions && (
+                            <div className="flex items-center gap-1 -mt-1.5 mr-2 px-1.5 py-0.5 rounded-full bg-[#0F172A] border border-white/15 text-xs shadow">
+                              {m.reactions.map((r, rIdx) => (
+                                <span key={rIdx}>{r.emoji}</span>
+                              ))}
+                            </div>
+                          )}
+                          <span className="text-[10px] text-gray-500 mt-1 px-1">
+                            {timeStr}
+                          </span>
+                        </div>
+                      );
+                    }
 
                     return (
-                      <div
-                        key={m.id || idx}
-                        className={`flex flex-col ${isAgent ? "items-end" : "items-start"}`}
-                      >
-                        <div
-                          className={`rounded-2xl px-4 py-2.5 max-w-[80%] sm:max-w-[70%] text-xs leading-relaxed shadow-md ${
-                            isAgent
-                              ? "bg-gradient-to-r from-pink-600 to-violet-600 text-white rounded-tr-sm"
-                              : "bg-[#1E293B] border border-white/10 text-gray-100 rounded-tl-sm"
-                          }`}
-                        >
-                          <p className="whitespace-pre-wrap break-words">{m.message}</p>
+                      <div key={m.id || idx} className="flex items-start gap-2.5">
+                        {/* Visitor Avatar / Initial */}
+                        <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-pink-500 via-rose-500 to-amber-500 p-0.5 shrink-0 mt-0.5 overflow-hidden">
+                          <ParticipantAvatar
+                            src={senderAvatar}
+                            name={senderUsername || senderName}
+                            className="w-full h-full object-cover rounded-[6px]"
+                            fallbackClassName="text-[10px]"
+                          />
                         </div>
-                        <span className="text-[10px] text-gray-500 mt-1 px-1">
-                          {isAgent ? "You / AI" : `@${selectedConversation.participant?.username || "user"}`} •{" "}
-                          {m.createdAt
-                            ? new Date(m.createdAt).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
-                            : ""}
-                        </span>
+
+                        <div className="flex flex-col items-start max-w-[80%] sm:max-w-[70%]">
+                          <div
+                            className={
+                              emojiOnly && !hasMedia
+                                ? "text-3xl leading-snug px-1 py-0.5"
+                                : "rounded-2xl px-4 py-2.5 text-xs leading-relaxed shadow-md bg-[#1E293B] border border-white/10 text-gray-100 rounded-tl-sm"
+                            }
+                          >
+                            {m.message && <p className="whitespace-pre-wrap break-words">{m.message}</p>}
+                            {hasMedia && (
+                              <MessageMediaContent
+                                attachments={attachments}
+                                shares={shares}
+                                story={m.story}
+                              />
+                            )}
+                          </div>
+                          {hasReactions && (
+                            <div className="flex items-center gap-1 -mt-1.5 ml-2 px-1.5 py-0.5 rounded-full bg-[#0F172A] border border-white/15 text-xs shadow">
+                              {m.reactions.map((r, rIdx) => (
+                                <span key={rIdx}>{r.emoji}</span>
+                              ))}
+                            </div>
+                          )}
+
+                          <span className="text-[10px] text-gray-500 mt-1 px-1">
+                            {timeStr}
+                          </span>
+                        </div>
                       </div>
                     );
                   })
@@ -709,30 +985,74 @@ export default function InstagramDirectInbox() {
               </div>
 
               {/* Composer */}
-              <form onSubmit={handleSendReply} className="p-3 bg-[#0F172A] border-t border-white/10">
-                <div className="flex items-center gap-2 bg-[#080C14] border border-white/10 rounded-2xl p-1.5 focus-within:border-pink-500/50 transition-colors">
-                  <input
-                    type="text"
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={`Reply to @${selectedConversation.participant?.username || "user"}...`}
-                    disabled={sendingReply}
-                    className="flex-1 bg-transparent border-none text-xs text-white placeholder-gray-500 px-3 py-1.5 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!replyText.trim() || sendingReply}
-                    className="p-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-violet-500 hover:from-pink-400 hover:to-violet-400 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-md shadow-pink-500/20 cursor-pointer"
-                    title="Send message"
-                  >
-                    <FiSend size={14} className={sendingReply ? "animate-pulse" : ""} />
-                  </button>
+              {selectedConversation.takeoverMode ? (
+                <form onSubmit={handleSendReply} className="p-3 bg-[#0F172A] border-t border-white/10 relative">
+                  {showEmojiPicker && (
+                    <div className="absolute bottom-16 left-4 z-30 p-2 rounded-2xl bg-[#0B1220] border border-white/15 shadow-2xl flex items-center gap-1.5">
+                      {QUICK_EMOJIS.map((emoji) => (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => {
+                            setReplyText((prev) => `${prev}${emoji}`);
+                            setShowEmojiPicker(false);
+                          }}
+                          className="w-8 h-8 rounded-xl hover:bg-white/10 flex items-center justify-center text-base transition-transform hover:scale-110 cursor-pointer"
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 bg-[#080C14] border border-white/10 rounded-2xl p-1.5 focus-within:border-pink-500/50 transition-colors">
+                    <button
+                      type="button"
+                      onClick={() => setShowEmojiPicker((prev) => !prev)}
+                      className="p-2 rounded-xl text-gray-400 hover:text-amber-300 hover:bg-white/5 transition-colors cursor-pointer text-sm"
+                      title="Insert emoji"
+                    >
+                      😊
+                    </button>
+                    <input
+                      type="text"
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      placeholder={`Reply to @${selectedConversation.participant?.username || "user"}...`}
+                      disabled={sendingReply}
+                      className="flex-1 bg-transparent border-none text-xs text-white placeholder-gray-500 px-2 py-1.5 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!replyText.trim() || sendingReply}
+                      className="p-2.5 rounded-xl bg-gradient-to-r from-pink-500 to-violet-500 hover:from-pink-400 hover:to-violet-400 text-white disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-md shadow-pink-500/20 cursor-pointer"
+                      title="Send message"
+                    >
+                      <FiSend size={14} className={sendingReply ? "animate-pulse" : ""} />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between px-1.5 mt-1.5 text-[10px] text-gray-500">
+                    <span>Press Enter to send</span>
+                    <span className="text-amber-400/80">Human Mode active</span>
+                  </div>
+                </form>
+              ) : (
+                <div className="p-3 bg-[#0F172A] border-t border-white/10">
+                  <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25">
+                    <div className="flex items-center gap-2.5 text-xs text-amber-200">
+                      <FiZap className="w-4 h-4 text-violet-400 shrink-0" />
+                      <span>Enable Human Mode above to send manual replies</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleToggleTakeover}
+                      disabled={togglingTakeover}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {togglingTakeover ? "Switching..." : "Enable Human Mode"}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center justify-between px-1.5 mt-1.5 text-[10px] text-gray-500">
-                  <span>Press Enter to send</span>
-                  <span className="text-amber-400/80">Sending engages Human Takeover</span>
-                </div>
-              </form>
+              )}
             </>
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-gray-500">
