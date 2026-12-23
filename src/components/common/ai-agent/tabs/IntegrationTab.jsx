@@ -1,5 +1,5 @@
 // components/integration/tab/IntegrationTab.tsx (Redesigned)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import IntegrationModal from "../model/IntegrationModal";
 import { FaGlobe, FaWhatsapp, FaInstagram, FaFacebook, FaSlack, FaGoogle, FaMicrosoft, FaShopify } from "react-icons/fa";
@@ -92,12 +92,16 @@ export default function IntegrationTab({ agentId }) {
     return () => window.removeEventListener('click', handleOutsideClick);
   }, [activeMenuId]);
 
+  const processedOAuthCodesRef = useRef(new Set());
+
   // Listen for OAuth completion from popup
   useEffect(() => {
     const handleMessage = async (event) => {
       if (event.origin !== window.location.origin) return;
-      const { code, platform } = event.data || {};
-      if (!code) return;
+      const { code, platform, state } = event.data || {};
+      if (!code || state?.action !== "reconnect") return;
+      if (processedOAuthCodesRef.current.has(code)) return;
+      processedOAuthCodesRef.current.add(code);
 
       try {
         setLoading(true);

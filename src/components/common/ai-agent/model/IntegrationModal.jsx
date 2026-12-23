@@ -1,5 +1,5 @@
 // components/integration/IntegrationModal.tsx (Redesigned)
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog } from "@headlessui/react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FiX, FiSearch, FiPlus, FiCheck, FiAlertCircle, FiZap } from "react-icons/fi";
@@ -72,11 +72,15 @@ export default function IntegrationModal({ isOpen, setIsOpen, refetch }) {
     return matchesSearch && matchesCategory;
   });
 
+  const processedOAuthCodesRef = useRef(new Set());
+
   useEffect(() => {
     const handleMessage = async (event) => {
       if (event.origin !== window.location.origin) return;
-      const { code } = event.data || {};
-      if (!code) return;
+      const { code, state } = event.data || {};
+      if (!isOpen || !code || state?.action === "reconnect") return;
+      if (processedOAuthCodesRef.current.has(code)) return;
+      processedOAuthCodesRef.current.add(code);
 
       try {
         setSaving({ type: selectedPlatform, loading: true });
@@ -99,7 +103,7 @@ export default function IntegrationModal({ isOpen, setIsOpen, refetch }) {
     return () => {
       window.removeEventListener("message", handleMessage);
     };
-  }, [details?._id, selectedPlatform]);
+  }, [isOpen, details?._id, selectedPlatform]);
 
   const getIntegrationStatus = (type) => {
     // You can implement this to check if integration is already connected
